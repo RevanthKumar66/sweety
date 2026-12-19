@@ -12,7 +12,11 @@ export function closeServer(server: Server): Promise<void> {
   });
 }
 
-export function registerShutdown(server: Server, timeoutMs = 10_000): void {
+export function registerShutdown(
+  server: Server,
+  timeoutMs = 10_000,
+  onShutdown?: () => Promise<void>,
+): void {
   let shuttingDown = false;
 
   const shutdown = (signal: NodeJS.Signals) => {
@@ -30,7 +34,10 @@ export function registerShutdown(server: Server, timeoutMs = 10_000): void {
     timeout.unref();
 
     void closeServer(server)
-      .then(() => {
+      .then(async () => {
+        if (onShutdown) {
+          await onShutdown();
+        }
         clearTimeout(timeout);
         process.exit(0);
       })
