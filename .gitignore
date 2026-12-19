@@ -1,0 +1,23 @@
+# Dependencies
+node_modules/
+
+# Build and test output
+dist/
+coverage/
+
+# Environment files with secrets
+.env
+.env.*
+!.env.example
+
+# Logs and temporary runtime files
+*.log
+npm-debug.log*
+*.pid
+*.tmp
+
+# Editor and OS files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
