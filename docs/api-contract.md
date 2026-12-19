@@ -4,7 +4,35 @@ Base path: `/api`. JSON request and response bodies. Dates are `YYYY-MM-DD`. Slo
 
 Authenticated requests send the session cookie. `POST`, `PUT`, and `DELETE` send `X-CSRF-Token`. Register and login use the anonymous CSRF token from `GET /api/auth/csrf`. Authenticated mutations use the session CSRF token.
 
-This product contract is accepted design. Product endpoints are not implemented yet. The current API process exposes only `GET /api/health`, which reports process health and does not report database readiness.
+This product contract is accepted design. Product endpoints are not implemented yet. The current API process exposes `GET /api/health` for process health and `GET /api/ready` for database readiness.
+
+### `GET /api/health`
+
+Authentication: none. CSRF: not required.
+
+Success `200`:
+
+```json
+{
+  "status": "ok"
+}
+```
+
+This endpoint reports only that the API process is running.
+
+### `GET /api/ready`
+
+Authentication: none. CSRF: not required.
+
+Success `200`:
+
+```json
+{
+  "status": "ready"
+}
+```
+
+Readiness succeeds only when the configured database is reachable, the required migration is recorded, and the required tables `users`, `glucose_readings`, and `sessions` exist. A reachable but uninitialized or incompletely migrated database is not ready. If configuration is missing or the database is unavailable, the endpoint returns `503` with `SERVICE_UNAVAILABLE` and the message `The service is not ready.` The response does not include database URLs, credentials, SQL errors, or internal exception details.
 
 ## Common conventions
 

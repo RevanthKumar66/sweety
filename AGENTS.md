@@ -23,7 +23,7 @@ If a behavior change is needed, update the relevant documents and keep them cons
 - PostgreSQL
 - bcrypt for password hashing
 
-Accepted additions: TypeScript and Vite. Later packages will add `pg` with parameterized SQL, Zod, and PostgreSQL-backed server sessions with an httpOnly cookie. The UI uses a custom CSS token system. Prisma, JWT, TanStack Query, Redux, React Hook Form, Tailwind, charting libraries, Docker, Redis, and BullMQ are not part of the current design. Do not add a dependency without a documented problem it solves.
+Accepted additions: TypeScript and Vite. `pg` with parameterized SQL is used for PostgreSQL access. Later packages will add Zod and PostgreSQL-backed server sessions with an httpOnly cookie. The UI uses a custom CSS token system. Docker Compose is accepted only for dedicated local PostgreSQL services. Prisma, JWT, TanStack Query, Redux, React Hook Form, Tailwind, charting libraries, Redis, and BullMQ are not part of the current design. Do not add a dependency without a documented problem it solves.
 
 ## Invariants to preserve
 
@@ -45,6 +45,8 @@ Accepted additions: TypeScript and Vite. Later packages will add `pg` with param
 - Return clear, actionable errors for validation, authentication, missing resources, and conflicts.
 - Keep secrets in environment variables. Never commit real credentials.
 - Use fake seed data only. Protect development and personal data. Tests must use an isolated database.
+- Never run destructive test cleanup against `DATABASE_URL`. Require `TEST_DATABASE_URL`, verify the connected database identity, and refuse to continue if development and test targets resolve to the same database.
+- Keep Sweety PostgreSQL ports bound to localhost. Do not stop, modify, or inspect unrelated databases. Do not remove the development database volume.
 
 ## UI conventions
 
