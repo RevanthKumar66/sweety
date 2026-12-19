@@ -4,7 +4,7 @@ Base path: `/api`. JSON request and response bodies. Dates are `YYYY-MM-DD`. Slo
 
 Authenticated requests send the session cookie. `POST`, `PUT`, and `DELETE` send `X-CSRF-Token`. Register and login use the anonymous CSRF token from `GET /api/auth/csrf`. Authenticated mutations use the session CSRF token.
 
-This product contract is accepted design. Authentication, reading management, process health, and database readiness are implemented. Report endpoints are not implemented yet.
+This product contract is accepted design. Authentication, reading management, reporting, process health, and database readiness are implemented. Product screens are not implemented yet.
 
 ### `GET /api/health`
 
@@ -319,7 +319,7 @@ Tests: T-READ-11c, T-READ-15, T-READ-16, T-AUTHZ-02.
 
 ## Reports
 
-All report endpoints require authentication and a `date` query parameter. Future dates are rejected. Ranges are inclusive. Results include only the caller’s readings.
+All report endpoints require authentication and a `date` query parameter. Missing `date` is rejected. Future dates are rejected. Ranges are inclusive. Results include only the caller’s readings. Ownership comes from the session. Responses use `Cache-Control: no-store`.
 
 Shared statistics fields:
 
@@ -328,9 +328,11 @@ Shared statistics fields:
   "count": 2,
   "highest": 140,
   "lowest": 112,
-  "average": 126.0
+  "average": "126.0"
 }
 ```
+
+`count`, `highest`, and `lowest` are JSON numbers. `average` is a one-decimal numeric string so values such as `"126.0"` keep the trailing zero. Empty averages remain `null`.
 
 Empty statistics:
 
@@ -357,7 +359,7 @@ Success `200`:
   "count": 2,
   "highest": 140,
   "lowest": 112,
-  "average": 126.0,
+  "average": "126.0",
   "items": [
     {
       "id": "34",
@@ -390,7 +392,7 @@ Success `200`:
   "count": 10,
   "highest": 180,
   "lowest": 90,
-  "average": 121.4
+  "average": "121.4"
 }
 ```
 
@@ -400,9 +402,11 @@ Range: complete previous calendar month. For `2026-03-01`, that is `2026-02-01` 
 
 Success `200`: same statistics shape as month-to-date, with `from` and `to` set to the previous month bounds.
 
-Report failures: `400` missing, invalid, or future date; `401`.
+Report failures: `400` missing, invalid, or future date; `401`; `503` when the database is unavailable.
 
-Tests: T-RPT-01 to T-RPT-14.
+Month-to-date and monthly statistics cover the entire inclusive range. They are not limited to one page of historical readings.
+
+Tests: T-RPT-01 to T-RPT-20.
 
 ## Date-range semantics
 

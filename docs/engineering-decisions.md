@@ -30,7 +30,7 @@ Product requirements live in `docs/requirements.md`. Runtime design lives in `do
 | Redis                         | Deferred         | No current requirement                                                                  |
 | BullMQ                        | Deferred         | No current requirement                                                                  |
 
-TypeScript, Vite, Vitest, the React/Express foundation, PostgreSQL persistence, Zod validation, and cookie sessions are in place. Reading, report, and product UI features remain unimplemented.
+TypeScript, Vite, Vitest, the React/Express foundation, PostgreSQL persistence, Zod validation, cookie sessions, reading APIs, and report APIs are in place. Product UI features remain unimplemented.
 
 ## Decision records
 
@@ -139,7 +139,9 @@ Month-to-date uses the first day of the selected month through the selected date
 
 **Trade-offs:** Each report request reads source rows. That cost is acceptable at this product scale.
 
-**Verification:** Tests cover rounding, empty and single-reading reports, inclusive bounds, previous-month rules, leap February, January rollover, user isolation, and updates after edit or delete.
+**Implementation:** Daily reports load the selected date’s owned readings once and calculate statistics from that same list. Month-to-date and monthly reports use one owner-scoped aggregate query with inclusive `reading_date` comparisons. Averages are half-up to one decimal place and returned as numeric strings.
+
+**Verification:** Tests cover rounding, empty and single-reading reports, inclusive bounds, previous-month rules, leap February, January rollover, user isolation, updates after edit or delete, and daily consistency during a concurrent edit.
 
 ### DEC-07 — Validation responsibilities
 
@@ -380,6 +382,22 @@ Month-to-date uses the first day of the selected month through the selected date
 **Implementation:** `GET /api/readings` counts and lists inside one short `REPEATABLE READ READ ONLY` transaction. If the requested offset is already past the filtered total, the list query is skipped and the accurate totals are still returned. Window counts were not used because an out-of-range page would otherwise lose the total.
 
 **Verification:** Pagination API tests cover empty lists, multiple pages, out-of-range pages, filtered totals, and cross-user isolation. UI page-control tests remain deferred.
+
+### DEC-21 — Repository line endings
+
+**Context:** Prettier requires LF. Windows `core.autocrlf=true` can check out tracked text files as CRLF, so local `format:check` fails even when CI on Linux passes.
+
+**Problem:** Formatting verification depended on one machine’s Git line-ending configuration.
+
+**Alternatives:** Rely on each developer’s global Git settings; convert files ad hoc before each check; disable the formatting gate; record a repository line-ending policy.
+
+**Decision:** Set `.gitattributes` so text files check out as LF on every platform. Keep SQL migrations on LF. Do not change global Git configuration.
+
+**Reasoning:** A version-controlled policy is reproducible and leaves Prettier checks enabled.
+
+**Trade-offs:** Developers with existing CRLF working copies need one refresh of those files after the policy is applied. Binary detection remains Git’s `text=auto` behavior.
+
+**Verification:** Local `format:check` passes without temporarily rewriting unrelated files. Migration checksums stay unchanged.
 
 ## Out of scope
 

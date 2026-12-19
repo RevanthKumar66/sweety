@@ -1,6 +1,6 @@
 # Sweety test plan
 
-This plan covers product behavior and risk. Highest risk is incorrect ownership, persisted invalid readings, wrong report ranges, and false authentication. Authentication API tests now cover registration, login, sessions, CSRF, logout, concurrent throttling, and safe seed refusal. Reading API tests cover authenticated CRUD, ownership isolation, validation, duplicate-slot and daily-limit conflicts, concurrent writes, last-write-wins updates, update-versus-delete races, pagination, one-sided date filters, snapshot-consistent list totals, and Asia/Kolkata date handling. Foundation checks cover process health, readiness without a database checker, unknown API routes, invalid JSON, and the client shell. Database integration tests cover migrations, constraints, concurrency, type handling, and isolated test-database safety. Report API tests are not executed yet because those features are not implemented.
+This plan covers product behavior and risk. Highest risk is incorrect ownership, persisted invalid readings, wrong report ranges, and false authentication. Authentication API tests now cover registration, login, sessions, CSRF, logout, concurrent throttling, and safe seed refusal. Reading API tests cover authenticated CRUD, ownership isolation, validation, duplicate-slot and daily-limit conflicts, concurrent writes, last-write-wins updates, update-versus-delete races, pagination, one-sided date filters, snapshot-consistent list totals, and Asia/Kolkata date handling. Foundation checks cover process health, readiness without a database checker, unknown API routes, invalid JSON, and the client shell. Database integration tests cover migrations, constraints, concurrency, type handling, and isolated test-database safety. Report API tests cover daily, month-to-date, and previous-month statistics, inclusive calendar boundaries, half-up averages, empty reports, ownership isolation, freshness after reading changes, and database unavailability.
 
 No testing framework is mandated. Use a risk-based mix of unit, API integration, frontend, and browser checks. Do not add tests that only increase counts.
 
@@ -93,23 +93,28 @@ Session tests use PostgreSQL server sessions, an httpOnly cookie, and the CSRF h
 
 ## Reports
 
-| Test ID  | Layer              | Case                                                       | Expected                                                                             | Traces                     |
-| -------- | ------------------ | ---------------------------------------------------------- | ------------------------------------------------------------------------------------ | -------------------------- |
-| T-RPT-01 | Unit + Integration | Daily report with several slots                            | Correct highest, lowest, average, count, and slot list in documented order           | FR-26, FR-27, FR-39, AC-15 |
-| T-RPT-02 | Unit               | Average rounding, including a halfway value such as `x.x5` | Half-up to one decimal; UI shows one decimal place                                   | FR-26, ASM-15              |
-| T-RPT-03 | Integration        | Daily, month-to-date, or monthly range with no readings    | Empty state; count `0`; highest, lowest, average null                                | FR-30, FR-33, AC-18        |
-| T-RPT-04 | Integration        | Single-reading report                                      | Highest = lowest = average = that value; count 1                                     | AC-19                      |
-| T-RPT-05 | Unit + Integration | Month-to-date on the 15th                                  | Includes day 1 through 15; excludes day 16 through month end                         | FR-28, AC-16, AC-26        |
-| T-RPT-06 | Unit + Integration | Month-to-date on the 1st                                   | Equals that single day                                                               | FR-28, AC-16               |
-| T-RPT-07 | Unit + Integration | Monthly report                                             | Complete previous calendar month only                                                | FR-29, AC-17               |
-| T-RPT-08 | Unit + Integration | Selected date in January                                   | Monthly range is previous December of the previous year                              | FR-29, AC-17               |
-| T-RPT-09 | Unit + Integration | February in a leap year and a non-leap year                | `2024-03-15` includes `2024-02-29`; `2026-03-01` ends previous month on `2026-02-28` | FR-29, AC-08, AC-17        |
-| T-RPT-10 | Integration        | Future report reference date                               | `Date cannot be in the future.`                                                      | FR-32                      |
-| T-RPT-15 | Integration        | Database unavailable during a report or reading request    | `503`; no false success                                                              | FR-37                      |
-| T-RPT-11 | Integration        | Modify a historical reading, then re-run report            | New statistics                                                                       | FR-34, AC-20               |
-| T-RPT-12 | Integration        | Delete a historical reading, then re-run report            | New statistics or empty state                                                        | FR-34, AC-20               |
-| T-RPT-13 | Integration        | Another patient’s readings exist in the same range         | Excluded from this patient’s report                                                  | FR-31, AC-05               |
-| T-RPT-14 | Unit + Integration | Reading on the first and last inclusive boundary dates     | Included in the report                                                               | AC-26                      |
+| Test ID  | Layer              | Case                                                              | Expected                                                                             | Traces                     |
+| -------- | ------------------ | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------ | -------------------------- |
+| T-RPT-01 | Unit + Integration | Daily report with several slots                                   | Correct highest, lowest, average, count, and slot list in documented order           | FR-26, FR-27, FR-39, AC-15 |
+| T-RPT-02 | Unit               | Average rounding, including a halfway value such as `x.x5`        | Half-up to one decimal; UI shows one decimal place                                   | FR-26, ASM-15              |
+| T-RPT-03 | Integration        | Daily, month-to-date, or monthly range with no readings           | Empty state; count `0`; highest, lowest, average null                                | FR-30, FR-33, AC-18        |
+| T-RPT-04 | Integration        | Single-reading report                                             | Highest = lowest = average = that value; count 1                                     | AC-19                      |
+| T-RPT-05 | Unit + Integration | Month-to-date on the 15th                                         | Includes day 1 through 15; excludes day 16 through month end                         | FR-28, AC-16, AC-26        |
+| T-RPT-06 | Unit + Integration | Month-to-date on the 1st                                          | Equals that single day                                                               | FR-28, AC-16               |
+| T-RPT-07 | Unit + Integration | Monthly report                                                    | Complete previous calendar month only                                                | FR-29, AC-17               |
+| T-RPT-08 | Unit + Integration | Selected date in January                                          | Monthly range is previous December of the previous year                              | FR-29, AC-17               |
+| T-RPT-09 | Unit + Integration | February in a leap year and a non-leap year                       | `2024-03-15` includes `2024-02-29`; `2026-03-01` ends previous month on `2026-02-28` | FR-29, AC-08, AC-17        |
+| T-RPT-10 | Integration        | Future report reference date                                      | `Date cannot be in the future.`                                                      | FR-32                      |
+| T-RPT-15 | Integration        | Database unavailable during a report or reading request           | `503`; no false success                                                              | FR-37                      |
+| T-RPT-11 | Integration        | Modify a historical reading, then re-run report                   | New statistics                                                                       | FR-34, AC-20               |
+| T-RPT-12 | Integration        | Delete a historical reading, then re-run report                   | New statistics or empty state                                                        | FR-34, AC-20               |
+| T-RPT-13 | Integration        | Another patient’s readings exist in the same range                | Excluded from this patient’s report                                                  | FR-31, AC-05               |
+| T-RPT-14 | Unit + Integration | Reading on the first and last inclusive boundary dates            | Included in the report                                                               | AC-26                      |
+| T-RPT-16 | Integration        | More than 20 qualifying readings in a report range                | Statistics include the complete range, not one history page                          | FR-26, FR-28               |
+| T-RPT-17 | Integration        | Daily report during a concurrent reading edit                     | Returned items and statistics describe the same readings                             | FR-26, FR-27               |
+| T-RPT-18 | Integration        | Missing, repeated, malformed, or future report `date`             | `400` with the documented date message                                               | FR-32                      |
+| T-RPT-19 | Integration        | Unsupported dates and monthly range at the minimum supported year | Controlled `400` or a valid previous-month range without an unhandled error          | FR-32                      |
+| T-RPT-20 | Integration        | Daily integer rounding compared with PostgreSQL range rounding    | Same one-decimal average text; empty average remains `null`                          | FR-26, ASM-15              |
 
 ## User experience
 
