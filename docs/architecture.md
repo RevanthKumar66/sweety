@@ -2,7 +2,7 @@
 
 This document describes the accepted system design for Sweety, including later refinements. Product behavior remains defined in `docs/requirements.md`. API details live in `docs/api-contract.md`. UI design lives in `docs/ui-ux-spec.md`.
 
-The engineering foundation now starts a React client and an Express process. PostgreSQL persistence, migrations, and database readiness are implemented. Product features and measured application performance are not implemented yet.
+The engineering foundation now starts a React client and an Express process. PostgreSQL persistence, migrations, database readiness, and authentication are implemented. Reading, report, and product UI features are not implemented yet.
 
 ## Selected architecture
 
@@ -102,11 +102,13 @@ Recommendation: **server-side sessions stored in PostgreSQL, session identifier 
 - Generate a public session id and a separate secret verifier with a CSPRNG, at least 128 bits each. OWASP requires unpredictable session identifiers and recommends cookie transport.
 - Store the session id and a SHA-256 hash of the verifier. OWASP notes that hashing stored verifiers reduces risk if the session table is read.
 - Cookie value is `sessionId.verifier`. Accept the session only from the cookie.
-- Cookie flags: `HttpOnly`, `SameSite=Lax`, `Path=/`. `Secure` in every HTTPS environment. Local HTTP development may omit `Secure`.
+- Cookie flags: `HttpOnly`, `SameSite=Lax`, `Path=/`. `Secure` in every HTTPS environment. Local HTTP development may omit `Secure`. No `Domain` attribute is set.
 - Absolute lifetime: 7 days from creation. The server must reject any session whose `expires_at` is in the past. No sliding renewal in the first version.
 - CSRF token: random, stored on the session after login, returned in JSON from login and `GET /api/auth/me`.
-- Unauthenticated `POST /api/auth/register` and `POST /api/auth/login` also require CSRF. The SPA first calls `GET /api/auth/csrf`, which returns a short-lived anonymous token. Those POSTs send `X-CSRF-Token`.
+- Unauthenticated `POST /api/auth/register` and `POST /api/auth/login` also require CSRF. The SPA first calls `GET /api/auth/csrf`, which sets an httpOnly pre-authentication cookie and returns a two-hour HMAC token bound to that cookie. Those POSTs send `X-CSRF-Token`.
 - Authenticated `POST`, `PUT`, and `DELETE` send the session CSRF token in `X-CSRF-Token`. SameSite is defense in depth; OWASP does not treat SameSite as a complete CSRF defense.
+- State-changing requests also require an exact `Origin` or `Referer` match with `APP_ORIGIN`. Wildcard origins are not used.
+- Local HTTP cookies are `sweety.sid` and `sweety.csrf`. When `Secure` is enabled, the cookies use the `__Host-` prefix.
 
 ### Flows
 
@@ -124,7 +126,7 @@ Recommendation: **server-side sessions stored in PostgreSQL, session identifier 
 
 **Invalid credentials.** `401` with a generic message. Do not reveal whether the email exists.
 
-**Repeated login attempts.** In-process rate limit by IP and normalized email, for example 10 failed attempts per 15 minutes. This is a single-instance control. It is not a distributed lockout service.
+**Repeated login attempts.** In-process rate limit by IP and normalized email, for example 10 failed attempts per 15 minutes. Login attempts are reserved before password verification so concurrent failures cannot bypass the limit. A successful login clears the account counter and does not clear the source counter. This is a single-instance control. It is not a distributed lockout service.
 
 ### Password handling
 
@@ -367,7 +369,7 @@ docs/            requirements, architecture, API, decisions, tests
 README.md        local setup
 ```
 
-Current process configuration uses `NODE_ENV`, `PORT`, `APP_TIMEZONE`, and `DATABASE_URL`. The runtime is pinned to Node.js 22.24.0. `PORT` defaults to 3000 and can be set to 3010 when 3000 is occupied. `APP_TIMEZONE` must be `Asia/Kolkata`. The process health endpoint `GET /api/health` reports only that the API process is running. `GET /api/ready` reports database readiness only when the required migration is recorded and the required tables exist. It does not run migrations. Request logs record method, path, status, and duration. Query strings are omitted.
+Current process configuration uses `NODE_ENV`, `PORT`, `APP_TIMEZONE`, `DATABASE_URL`, `APP_ORIGIN`, `SESSION_COOKIE_SECURE`, `BCRYPT_COST`, and `CSRF_SECRET`. The runtime is pinned to Node.js 22.24.0. `PORT` defaults to 3000 and can be set to 3010 when 3000 is occupied. `APP_TIMEZONE` must be `Asia/Kolkata`. The process health endpoint `GET /api/health` reports only that the API process is running. `GET /api/ready` reports database readiness only when the required migration is recorded and the required tables exist. It does not run migrations. Request logs record method, path, status, and duration. Query strings are omitted.
 
 Local development uses Docker Compose services `sweety-postgres` on `127.0.0.1:5433` and `sweety-postgres-test` on `127.0.0.1:5434`, both on PostgreSQL 18.7. The development service keeps a named volume. The test service uses disposable storage. An unrelated host or container PostgreSQL instance on port 5432 is not used.
 
@@ -377,7 +379,7 @@ Migrations are versioned SQL files under `server/migrations`. An explicit comman
 
 `pg` returns `date`, `timestamptz`, `int8`, and `numeric` values as strings. Calendar dates stay `YYYY-MM-DD`. Bigint identifiers stay decimal strings at application boundaries. Later report counts convert integer strings with an explicit safe-integer parser. Later averages keep PostgreSQL `numeric` text until one-decimal formatting.
 
-Later packages will require `APP_ORIGIN`, `SESSION_COOKIE_SECURE`, and `BCRYPT_COST`. Seed data must be fake. The operational demo seed is deferred until bcrypt hashing exists. Tests use `TEST_DATABASE_URL` only, verify the connected database identity, and refuse to run if the test target matches `DATABASE_URL`.
+Production requires HTTPS `APP_ORIGIN`, `SESSION_COOKIE_SECURE=true`, bcrypt cost 12 or higher, and a unique `CSRF_SECRET`. Automated tests use a reduced bcrypt cost only under `NODE_ENV=test`. Seed data must be fake. The development demo seed writes only synthetic data and refuses production or the test database. Tests use `TEST_DATABASE_URL` only, verify the connected database identity, and refuse to run if the test target matches `DATABASE_URL`.
 
 Continuous integration installs dependencies from the lockfile, then runs lint, formatting verification, type checks, test-database migrations, database and foundation tests, and production builds against an isolated PostgreSQL 18.7 service. Browser smoke tests can be added if they stay cheap enough to run regularly.
 
@@ -397,7 +399,8 @@ Continuous integration installs dependencies from the lockfile, then runs lint, 
 ## Known limitations
 
 - Asia/Kolkata is a fixed application timezone.
-- Login rate limiting is in-process only.
+- Login rate limiting is in-process only, resets on restart, and is not shared across instances.
+- Registration discloses whether a normalized email is already registered.
 - Concurrent edits of the same reading are last-write-wins.
 - Historical reading lists use offset pagination, which can shift rows if data changes between requests.
 - Session theft remains possible until expiry or logout.
