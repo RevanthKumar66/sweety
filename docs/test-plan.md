@@ -1,6 +1,6 @@
 # Sweety test plan
 
-This plan covers product behavior and risk. Highest risk is incorrect ownership, persisted invalid readings, wrong report ranges, and false authentication. Authentication API tests now cover registration, login, sessions, CSRF, logout, concurrent throttling, and safe seed refusal. Foundation checks cover process health, readiness without a database checker, unknown API routes, invalid JSON, and the client shell. Database integration tests cover migrations, constraints, concurrency, type handling, and isolated test-database safety. Reading and report API tests are not executed yet because those features are not implemented.
+This plan covers product behavior and risk. Highest risk is incorrect ownership, persisted invalid readings, wrong report ranges, and false authentication. Authentication API tests now cover registration, login, sessions, CSRF, logout, concurrent throttling, and safe seed refusal. Reading API tests cover authenticated CRUD, ownership isolation, validation, duplicate-slot and daily-limit conflicts, concurrent writes, last-write-wins updates, update-versus-delete races, pagination, one-sided date filters, snapshot-consistent list totals, and Asia/Kolkata date handling. Foundation checks cover process health, readiness without a database checker, unknown API routes, invalid JSON, and the client shell. Database integration tests cover migrations, constraints, concurrency, type handling, and isolated test-database safety. Report API tests are not executed yet because those features are not implemented.
 
 No testing framework is mandated. Use a risk-based mix of unit, API integration, frontend, and browser checks. Do not add tests that only increase counts.
 
@@ -79,6 +79,8 @@ Session tests use PostgreSQL server sessions, an httpOnly cookie, and the CSRF h
 | T-READ-09c | Integration | Same slot and date for two different patients                                      | Both readings stored                                                                                           | INV-12, AC-25       |
 | T-READ-10  | Integration | Fifth reading after all four slots exist                                           | `Maximum four readings per day.`                                                                               | FR-17, FR-22, AC-11 |
 | T-READ-11  | Integration | Concurrent duplicate inserts                                                       | One row stored; one friendly conflict                                                                          | FR-23, AC-12        |
+| T-READ-11b | Integration | Concurrent updates of the same owned reading                                       | Both requests succeed; one complete valid row remains                                                          | FR-20, FR-23        |
+| T-READ-11c | Integration | Update then delete, delete then update, and concurrent update versus delete        | Ordered outcomes follow the contract; deleted rows do not reappear                                             | FR-20, FR-21, FR-24 |
 | T-READ-12  | Integration | Edit owned reading glucose, date, or slot to a valid free target                   | Stored values change                                                                                           | FR-12, FR-20, AC-13 |
 | T-READ-13  | Integration | Edit without changing date or slot, including unchanged glucose                    | Success; row unchanged                                                                                         | FR-25               |
 | T-READ-14  | Integration | Edit into an occupied slot                                                         | Conflict; original rows preserved                                                                              | FR-16, FR-20        |
@@ -111,39 +113,41 @@ Session tests use PostgreSQL server sessions, an httpOnly cookie, and the CSRF h
 
 ## User experience
 
-| Test ID   | Layer              | Case                                                            | Expected                                                   | Traces                     |
-| --------- | ------------------ | --------------------------------------------------------------- | ---------------------------------------------------------- | -------------------------- |
-| T-UI-01   | Frontend / Browser | Register, log in, add reading, view readings, open daily report | Happy path completes                                       | FR-01, FR-02, FR-12, FR-27 |
-| T-UI-02   | Frontend           | Submit invalid glucose or slot                                  | Clear field validation                                     | FR-19, FR-37, AC-22        |
-| T-UI-03   | Frontend           | Open reports with no readings                                   | Friendly empty state                                       | FR-30, AC-18               |
-| T-UI-04   | Frontend           | Visit readings or reports while logged out                      | Blocked; no data shown                                     | FR-36, AC-04               |
-| T-UI-05   | Frontend           | Delete flow                                                     | Confirmation required before removal                       | FR-21                      |
-| T-UI-06   | Browser / Manual   | Desktop and mobile widths                                       | Primary flows usable                                       | FR-35, NFR-05, AC-21       |
-| T-UI-07   | Frontend / Manual  | Slow, interrupted, or failed request                            | Loading feedback, then a visible failure; no false success | FR-37, NFR-13, AC-22       |
-| T-UI-08   | Manual             | UI copy                                                         | No diagnosis or treatment advice                           | FR-38, EXC-01              |
-| T-UI-09   | Frontend           | Failed submission                                               | Entered values remain                                      | NFR-13, AC-22              |
-| T-UI-10   | Frontend           | Repeated submit while a request is in flight                    | Second submit is ignored or disabled                       | NFR-13                     |
-| T-UI-11   | Browser            | Keyboard access and visible focus                               | Primary flows operable; focused controls visible           | NFR-12, AC-27              |
-| T-UI-12   | Frontend           | Error recovery after a failed request                           | Patient can correct input or retry                         | FR-37, AC-22               |
-| T-E2E-01  | Browser            | Patient A cannot open Patient B’s reading by id                 | Blocked or not found                                       | AC-05                      |
-| T-PAGE-01 | Integration        | Empty readings list                                             | `items: []`, `totalItems: 0`, `totalPages: 0`              | FR-40, AC-28               |
-| T-PAGE-02 | Integration        | 21 readings                                                     | Page 1 has 20 items; page 2 has 1 item                     | FR-40, AC-28               |
-| T-PAGE-03 | Integration        | Exactly 20 readings                                             | One page; UI hides pagination                              | FR-40                      |
-| T-PAGE-04 | Integration        | `page=0`, `pageSize=0`, or `pageSize=51`                        | `400`                                                      | FR-40, AC-28               |
-| T-PAGE-05 | Integration        | `page` beyond last page                                         | Empty items with accurate totals                           | FR-40                      |
-| T-PAGE-06 | Integration        | Filter `from` after `to`                                        | `400`; previous results unchanged                          | FR-41                      |
-| T-PAGE-07 | Frontend           | Change filters                                                  | Page resets to 1                                           | FR-41                      |
-| T-PAGE-08 | Frontend           | Delete last item on page 2                                      | UI moves to previous remaining page                        | FR-40                      |
-| T-PAGE-09 | Integration        | Same date readings                                              | Newest date first, then slot order, then id                | FR-40, ASM-19              |
-| T-PAGE-10 | Integration        | Optional `timeSlot` filter                                      | Only matching owned readings returned                      | FR-41                      |
-| T-UI-13   | Frontend           | First-use, filtered-empty, and empty-report states              | Distinct titles and actions; no zeroed report metrics      | FR-30, FR-37               |
-| T-UI-14   | Frontend           | Initial and regional loading                                    | Skeletons stay in the affected region                      | FR-37                      |
-| T-UI-15   | Frontend           | Load failure then retry                                         | Error text, then successful reload                         | FR-37                      |
-| T-UI-16   | Frontend           | Edit form keeps current slot selectable                         | Original slot remains available                            | FR-20, AC-13               |
-| T-UI-17   | Frontend           | Rapid date or report changes                                    | Stale responses do not replace newer results               | FR-27, FR-37               |
-| T-UI-18   | Frontend           | Unsaved form changes                                            | Discard confirmation only when values changed              | NFR-13                     |
-| T-UI-19   | Browser            | Pagination labels, dialog focus restore, reduced motion         | Accessible names and restored focus                        | NFR-12, AC-27              |
-| T-UI-20   | Browser / Manual   | 320–1920px, keyboard, short height, enlarged text               | No clipped controls or page overflow                       | FR-35, AC-21               |
+| Test ID   | Layer              | Case                                                            | Expected                                                      | Traces                     |
+| --------- | ------------------ | --------------------------------------------------------------- | ------------------------------------------------------------- | -------------------------- |
+| T-UI-01   | Frontend / Browser | Register, log in, add reading, view readings, open daily report | Happy path completes                                          | FR-01, FR-02, FR-12, FR-27 |
+| T-UI-02   | Frontend           | Submit invalid glucose or slot                                  | Clear field validation                                        | FR-19, FR-37, AC-22        |
+| T-UI-03   | Frontend           | Open reports with no readings                                   | Friendly empty state                                          | FR-30, AC-18               |
+| T-UI-04   | Frontend           | Visit readings or reports while logged out                      | Blocked; no data shown                                        | FR-36, AC-04               |
+| T-UI-05   | Frontend           | Delete flow                                                     | Confirmation required before removal                          | FR-21                      |
+| T-UI-06   | Browser / Manual   | Desktop and mobile widths                                       | Primary flows usable                                          | FR-35, NFR-05, AC-21       |
+| T-UI-07   | Frontend / Manual  | Slow, interrupted, or failed request                            | Loading feedback, then a visible failure; no false success    | FR-37, NFR-13, AC-22       |
+| T-UI-08   | Manual             | UI copy                                                         | No diagnosis or treatment advice                              | FR-38, EXC-01              |
+| T-UI-09   | Frontend           | Failed submission                                               | Entered values remain                                         | NFR-13, AC-22              |
+| T-UI-10   | Frontend           | Repeated submit while a request is in flight                    | Second submit is ignored or disabled                          | NFR-13                     |
+| T-UI-11   | Browser            | Keyboard access and visible focus                               | Primary flows operable; focused controls visible              | NFR-12, AC-27              |
+| T-UI-12   | Frontend           | Error recovery after a failed request                           | Patient can correct input or retry                            | FR-37, AC-22               |
+| T-E2E-01  | Browser            | Patient A cannot open Patient B’s reading by id                 | Blocked or not found                                          | AC-05                      |
+| T-PAGE-01 | Integration        | Empty readings list                                             | `items: []`, `totalItems: 0`, `totalPages: 0`                 | FR-40, AC-28               |
+| T-PAGE-02 | Integration        | 21 readings                                                     | Page 1 has 20 items; page 2 has 1 item                        | FR-40, AC-28               |
+| T-PAGE-03 | Integration        | Exactly 20 readings                                             | One page; UI hides pagination                                 | FR-40                      |
+| T-PAGE-04 | Integration        | Malformed, repeated, or oversized page parameters               | `400`                                                         | FR-40, AC-28               |
+| T-PAGE-05 | Integration        | `page` beyond last page                                         | Empty items with accurate totals                              | FR-40                      |
+| T-PAGE-06 | Integration        | Filter `from` after `to`                                        | `400`; previous results unchanged                             | FR-41                      |
+| T-PAGE-07 | Frontend           | Change filters                                                  | Page resets to 1                                              | FR-41                      |
+| T-PAGE-08 | Frontend           | Delete last item on page 2                                      | UI moves to previous remaining page                           | FR-40                      |
+| T-PAGE-09 | Integration        | Same date readings                                              | Newest date first, then slot order, then id                   | FR-40, ASM-19              |
+| T-PAGE-10 | Integration        | Optional `timeSlot` filter                                      | Only matching owned readings returned                         | FR-41                      |
+| T-PAGE-11 | Integration        | One-sided `from` or `to` filters                                | Inclusive owner-scoped items and totals                       | FR-41                      |
+| T-PAGE-12 | Integration        | List items and totals during a concurrent insert                | One `REPEATABLE READ` snapshot keeps counts and items aligned | FR-40                      |
+| T-UI-13   | Frontend           | First-use, filtered-empty, and empty-report states              | Distinct titles and actions; no zeroed report metrics         | FR-30, FR-37               |
+| T-UI-14   | Frontend           | Initial and regional loading                                    | Skeletons stay in the affected region                         | FR-37                      |
+| T-UI-15   | Frontend           | Load failure then retry                                         | Error text, then successful reload                            | FR-37                      |
+| T-UI-16   | Frontend           | Edit form keeps current slot selectable                         | Original slot remains available                               | FR-20, AC-13               |
+| T-UI-17   | Frontend           | Rapid date or report changes                                    | Stale responses do not replace newer results                  | FR-27, FR-37               |
+| T-UI-18   | Frontend           | Unsaved form changes                                            | Discard confirmation only when values changed                 | NFR-13                     |
+| T-UI-19   | Browser            | Pagination labels, dialog focus restore, reduced motion         | Accessible names and restored focus                           | NFR-12, AC-27              |
+| T-UI-20   | Browser / Manual   | 320–1920px, keyboard, short height, enlarged text               | No clipped controls or page overflow                          | FR-35, AC-21               |
 
 ## Requirement traceability
 

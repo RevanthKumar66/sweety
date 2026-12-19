@@ -4,7 +4,7 @@ Base path: `/api`. JSON request and response bodies. Dates are `YYYY-MM-DD`. Slo
 
 Authenticated requests send the session cookie. `POST`, `PUT`, and `DELETE` send `X-CSRF-Token`. Register and login use the anonymous CSRF token from `GET /api/auth/csrf`. Authenticated mutations use the session CSRF token.
 
-This product contract is accepted design. Authentication, process health, and database readiness are implemented. Reading and report endpoints are not implemented yet.
+This product contract is accepted design. Authentication, reading management, process health, and database readiness are implemented. Report endpoints are not implemented yet.
 
 ### `GET /api/health`
 
@@ -75,8 +75,10 @@ User-facing reading messages:
 - `A reading already exists for After lunch on this date.` with the actual slot label inserted.
 - `Maximum four readings per day.`
 - `Date cannot be in the future.`
+- Invalid or missing dates use `Enter a valid date.`
+- Invalid or missing slots use `Select a time slot.` or `Select a valid time slot.`
 
-Conflict precedence on create: if the patient already has four readings that date, return `DAILY_LIMIT`. Otherwise a repeated slot returns `DUPLICATE_SLOT`.
+Conflict precedence on create: if the patient already has four readings that date, return `DAILY_LIMIT`. Otherwise a repeated slot returns `DUPLICATE_SLOT`. On update, a unique conflict is `DAILY_LIMIT` only when the destination date is different and already has four readings; otherwise it is `DUPLICATE_SLOT`.
 
 Public user object:
 
@@ -236,7 +238,7 @@ Query:
 | `to`       | omitted | Optional `YYYY-MM-DD`     |
 | `timeSlot` | omitted | Optional allowed slot key |
 
-`from` and `to` are inclusive. If both are present, `from` must not be after `to`.
+`from` and `to` are inclusive and may be supplied independently. If both are present, `from` must not be after `to`. Repeated query parameters, empty values, decimals, and unsafe page offsets are rejected. A same-day availability query can set `from` and `to` to the selected date.
 
 Success `200`:
 
@@ -265,7 +267,7 @@ Failures: `400` invalid page, page size, slot, or date range; `401`.
 
 Offset pagination can skip or repeat a row if readings change between requests.
 
-Tests: T-AUTHZ-01, T-PAGE-01 to T-PAGE-10.
+Tests: T-AUTHZ-01, T-PAGE-01 to T-PAGE-12.
 
 ### `POST /api/readings`
 
@@ -289,7 +291,7 @@ Tests: T-READ-01 to T-READ-11.
 
 Success `200`: reading object.
 
-Failures: `401`, `404`.
+Failures: `401`, `404`. Malformed, zero, negative, and out-of-range bigint identifiers also return `404`.
 
 Used by the edit screen. A foreign id returns the same `404` as a missing id.
 
@@ -305,7 +307,7 @@ Success `200`: updated reading object. Unchanged values still succeed.
 
 Failures: `400`, `401`, `403`, `404`, `409 DUPLICATE_SLOT`. A date change that would exceed four readings on the destination date returns `DAILY_LIMIT`.
 
-Tests: T-READ-12 to T-READ-15.
+Tests: T-READ-11b, T-READ-11c, T-READ-12 to T-READ-15.
 
 ### `DELETE /api/readings/:id`
 
@@ -313,7 +315,7 @@ Success `204`.
 
 Failures: `401`, `403`, `404`.
 
-Tests: T-READ-15, T-READ-16, T-AUTHZ-02.
+Tests: T-READ-11c, T-READ-15, T-READ-16, T-AUTHZ-02.
 
 ## Reports
 

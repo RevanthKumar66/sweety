@@ -2,7 +2,7 @@
 
 This document describes the accepted system design for Sweety, including later refinements. Product behavior remains defined in `docs/requirements.md`. API details live in `docs/api-contract.md`. UI design lives in `docs/ui-ux-spec.md`.
 
-The engineering foundation now starts a React client and an Express process. PostgreSQL persistence, migrations, database readiness, and authentication are implemented. Reading, report, and product UI features are not implemented yet.
+The engineering foundation now starts a React client and an Express process. PostgreSQL persistence, migrations, database readiness, authentication, and reading management are implemented. Report and product UI features are not implemented yet.
 
 ## Selected architecture
 
@@ -282,7 +282,7 @@ Daily report: load that user’s rows for the date in one query, then compute st
 
 Month-to-date and monthly reports: one aggregate query. No item list, so a second query is unnecessary.
 
-Use a transaction when a write needs a follow-up read for conflict wording. Do not use distributed locks or an idempotency-key system. The UI disables repeat submits. A retried successful create becomes a duplicate-slot conflict, which is acceptable.
+Create and update statements run without a wrapping transaction. If PostgreSQL reports unique violation `23505` for `glucose_readings_user_date_slot_unique`, a follow-up owner-scoped read classifies the conflict. That follow-up is not issued inside an aborted transaction. The classification snapshot can change concurrently; uniqueness remains guaranteed by the database. List queries use a short `REPEATABLE READ READ ONLY` transaction so items and filtered totals share one snapshot. Offset pagination can still shift rows between separate requests. Do not use distributed locks or an idempotency-key system. The UI disables repeat submits. A retried successful create becomes a duplicate-slot conflict, which is acceptable.
 
 Read committed isolation is enough. A report requested during an update sees either the old or new committed row.
 

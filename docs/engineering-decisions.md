@@ -103,7 +103,7 @@ On create, if all four slots already exist, return the daily-limit error. If a f
 
 **Reasoning:** The database already owns uniqueness. Mapping the conflict keeps behavior predictable.
 
-**Trade-offs:** The API must handle constraint errors. Broad serializable transactions are unnecessary for this write pattern.
+**Trade-offs:** The API must handle constraint errors. Broad serializable transactions are unnecessary for this write pattern. Conflict wording is classified with a later owner-scoped read, so the message can theoretically differ if another request changes that date between the failed write and the re-read. The stored rows remain unique.
 
 **Verification:** Concurrent duplicate creates store one row and return one conflict.
 
@@ -377,7 +377,9 @@ Month-to-date uses the first day of the selected month through the selected date
 
 **Trade-offs:** Concurrent inserts or deletes can shift rows between pages. Reports remain unpaginated aggregates.
 
-**Verification:** Pagination API tests and UI page-control tests.
+**Implementation:** `GET /api/readings` counts and lists inside one short `REPEATABLE READ READ ONLY` transaction. If the requested offset is already past the filtered total, the list query is skipped and the accurate totals are still returned. Window counts were not used because an out-of-range page would otherwise lose the total.
+
+**Verification:** Pagination API tests cover empty lists, multiple pages, out-of-range pages, filtered totals, and cross-user isolation. UI page-control tests remain deferred.
 
 ## Out of scope
 
