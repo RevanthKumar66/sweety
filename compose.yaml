@@ -1,0 +1,43 @@
+name: sweety
+
+services:
+  sweety-postgres:
+    image: postgres:18.7
+    container_name: sweety-postgres-dev
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${SWEETY_DEV_DB_USER:-sweety}
+      POSTGRES_PASSWORD: ${SWEETY_DEV_DB_PASSWORD:-local-dev-only}
+      POSTGRES_DB: ${SWEETY_DEV_DB_NAME:-sweety}
+    ports:
+      - '127.0.0.1:${SWEETY_DEV_DB_PORT:-5433}:5432'
+    volumes:
+      - sweety_postgres_dev_data:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  sweety-postgres-test:
+    image: postgres:18.7
+    container_name: sweety-postgres-test
+    environment:
+      POSTGRES_USER: ${SWEETY_TEST_DB_USER:-sweety_test}
+      POSTGRES_PASSWORD: ${SWEETY_TEST_DB_PASSWORD:-local-test-only}
+      POSTGRES_DB: ${SWEETY_TEST_DB_NAME:-sweety_test}
+    ports:
+      - '127.0.0.1:${SWEETY_TEST_DB_PORT:-5434}:5432'
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+volumes:
+  sweety_postgres_dev_data:
+    name: sweety_postgres_dev_data
