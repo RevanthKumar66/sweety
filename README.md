@@ -2,7 +2,7 @@
 
 Sweety is a responsive web application for individual patients to record blood glucose readings and review historical statistical reports. Each patient manages only their own data.
 
-Report and product screens are not implemented yet. This repository currently contains the engineering foundation, PostgreSQL persistence, authentication, reading management APIs, migrations, and continuous integration configuration.
+Product screens are not implemented yet. This repository currently contains the engineering foundation, PostgreSQL persistence, authentication, reading management APIs, reporting APIs, migrations, and continuous integration configuration.
 
 ## Technology stack
 
@@ -38,6 +38,8 @@ npm install
 ```
 
 Copy `.env.example` to `.env` for local overrides. The example file contains placeholder local credentials only.
+
+Git checks out repository text files as LF through `.gitattributes`. That keeps local Prettier checks aligned with CI even when Windows `core.autocrlf` is enabled.
 
 ## Local database
 
@@ -180,12 +182,12 @@ Implemented now:
 - Dedicated local PostgreSQL services, versioned migrations, and connection pooling
 - Registration, login, logout, session restoration, CSRF protection, and demo seed data
 - Authenticated reading create, list, retrieve, replace, and delete APIs with ownership checks
-- Database constraint tests, authentication tests, reading tests, foundation tests, lint, type checking, and production builds
+- Authenticated daily, month-to-date, and previous-month report APIs
+- Database constraint tests, authentication tests, reading tests, report tests, foundation tests, lint, type checking, and production builds
 - GitHub Actions workflow definition with an isolated PostgreSQL service
 
 Not implemented yet:
 
-- Reports
 - Product screens and illustrations
 
 Database tests use independent synthetic fixtures and do not write to the development database. In-memory login throttling resets when the API process restarts and is not shared across instances.

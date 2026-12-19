@@ -2,7 +2,7 @@
 
 This document describes the accepted system design for Sweety, including later refinements. Product behavior remains defined in `docs/requirements.md`. API details live in `docs/api-contract.md`. UI design lives in `docs/ui-ux-spec.md`.
 
-The engineering foundation now starts a React client and an Express process. PostgreSQL persistence, migrations, database readiness, authentication, and reading management are implemented. Report and product UI features are not implemented yet.
+The engineering foundation now starts a React client and an Express process. PostgreSQL persistence, migrations, database readiness, authentication, reading management, and reporting APIs are implemented. Product UI features are not implemented yet.
 
 ## Selected architecture
 
@@ -278,9 +278,9 @@ Delete path: `DELETE ... WHERE id AND user_id`. Zero rows means `404`.
 
 Two edits racing for the same destination slot: one succeeds, one conflicts. Two edits of different fields on the same reading: last write wins. That limitation is accepted.
 
-Daily report: load that user’s rows for the date in one query, then compute statistics from those same rows so the list and summary match.
+Daily report: load that user’s rows for the date in one query, then compute statistics from those same rows so the list and summary match. Additional locking is unnecessary because one statement sees one committed snapshot of at most four rows.
 
-Month-to-date and monthly reports: one aggregate query. No item list, so a second query is unnecessary.
+Month-to-date and monthly reports: one aggregate query. No item list, so a second query is unnecessary. Separate report requests may observe different committed states.
 
 Create and update statements run without a wrapping transaction. If PostgreSQL reports unique violation `23505` for `glucose_readings_user_date_slot_unique`, a follow-up owner-scoped read classifies the conflict. That follow-up is not issued inside an aborted transaction. The classification snapshot can change concurrently; uniqueness remains guaranteed by the database. List queries use a short `REPEATABLE READ READ ONLY` transaction so items and filtered totals share one snapshot. Offset pagination can still shift rows between separate requests. Do not use distributed locks or an idempotency-key system. The UI disables repeat submits. A retried successful create becomes a duplicate-slot conflict, which is acceptable.
 
@@ -298,7 +298,7 @@ Reports are computed on demand from `glucose_readings`.
 
 Empty result: `count = 0`, `highest = null`, `lowest = null`, `average = null`, daily `items = []`.
 
-Average: PostgreSQL `AVG` over integers, cast to `numeric`, then `ROUND(..., 1)`. For `numeric`, PostgreSQL rounds halfway values away from zero, which matches the half-up rule for these non-negative averages. Do not round `double precision` averages. The UI always displays a non-null average with one decimal place, including values such as `126.0`.
+Average: month-to-date and monthly reports use PostgreSQL `AVG` over integers, cast to `numeric`, then `ROUND(..., 1)`. Daily reports compute the same half-up average from the loaded integer readings with integer arithmetic, avoiding floating-point rounding. For `numeric`, PostgreSQL rounds halfway values away from zero, which matches the half-up rule for these non-negative averages. Do not round `double precision` averages. The API returns a non-null average as a one-decimal string such as `"126.0"`. The UI always displays that value with one decimal place.
 
 Reference dates after Asia/Kolkata today are rejected. January monthly reports use December of the previous year. February uses 28 or 29 days according to the calendar.
 
@@ -377,7 +377,9 @@ The API uses one `pg` pool with a maximum of 10 connections, a 5 second connecti
 
 Migrations are versioned SQL files under `server/migrations`. An explicit command applies them with one connection, a PostgreSQL advisory lock, checksum tracking in `schema_migrations`, and one transaction per migration. Schema changes and the matching `schema_migrations` row commit together. A failed migration is rolled back and is not recorded as applied. Application startup does not run migrations.
 
-`pg` returns `date`, `timestamptz`, `int8`, and `numeric` values as strings. Calendar dates stay `YYYY-MM-DD`. Bigint identifiers stay decimal strings at application boundaries. Later report counts convert integer strings with an explicit safe-integer parser. Later averages keep PostgreSQL `numeric` text until one-decimal formatting.
+`pg` returns `date`, `timestamptz`, `int8`, and `numeric` values as strings. Calendar dates stay `YYYY-MM-DD`. Bigint identifiers stay decimal strings at application boundaries. Report counts convert integer strings with an explicit safe-integer parser. Report averages keep PostgreSQL `numeric` text and are returned as one-decimal strings.
+
+Repository text files are checked out as LF through `.gitattributes`, including on Windows when `core.autocrlf` is true. SQL migrations remain LF so checksums stay stable.
 
 Production requires HTTPS `APP_ORIGIN`, `SESSION_COOKIE_SECURE=true`, bcrypt cost 12 or higher, and a unique `CSRF_SECRET`. Automated tests use a reduced bcrypt cost only under `NODE_ENV=test`. Seed data must be fake. The development demo seed writes only synthetic data and refuses production or the test database. Tests use `TEST_DATABASE_URL` only, verify the connected database identity, and refuse to run if the test target matches `DATABASE_URL`.
 
@@ -405,7 +407,8 @@ Continuous integration installs dependencies from the lockfile, then runs lint, 
 - Historical reading lists use offset pagination, which can shift rows if data changes between requests.
 - Session theft remains possible until expiry or logout.
 - No password reset or email verification.
-- Performance numbers do not exist yet.
+- Local synthetic query plans are evidence for this dataset only. They are not production latency guarantees.
+- Calendar dates before year 0100 are rejected by the current `YYYY-MM-DD` validator because JavaScript `Date.UTC` remaps years 0 through 99.
 
 ## Future options
 
