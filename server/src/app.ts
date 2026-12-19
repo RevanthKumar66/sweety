@@ -4,11 +4,13 @@ import express, { type Express } from 'express';
 import { errorHandler, notFoundHandler } from './http/errors.js';
 import { requestLog } from './http/request-log.js';
 import { healthRouter } from './routes/health.js';
+import { createReadyRouter, type ReadinessChecker } from './routes/ready.js';
 
 export interface CreateAppOptions {
   serveClient?: boolean;
   clientDistPath?: string;
   logRequests?: boolean;
+  checkReadiness?: ReadinessChecker;
 }
 
 export function createApp(options: CreateAppOptions = {}): Express {
@@ -24,6 +26,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
   }
 
   app.use('/api', healthRouter);
+  app.use('/api', createReadyRouter(options.checkReadiness));
 
   app.use('/api', notFoundHandler);
 

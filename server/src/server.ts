@@ -2,6 +2,8 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createApp } from './app.js';
 import { loadConfig, loadRootEnvFile } from './config/env.js';
+import { checkDatabaseReady } from './db/ready.js';
+import { closePool, createPool } from './db/pool.js';
 import { registerShutdown } from './lifecycle.js';
 
 loadRootEnvFile();
@@ -10,10 +12,17 @@ const config = loadConfig();
 const currentDir = dirname(fileURLToPath(import.meta.url));
 const clientDistPath = resolve(currentDir, '../../client/dist');
 
+if (!config.databaseUrl) {
+  throw new Error('DATABASE_URL is required to start the API.');
+}
+
+const pool = createPool({ connectionString: config.databaseUrl });
+
 const app = createApp({
   serveClient: config.serveClient,
   clientDistPath,
   logRequests: config.nodeEnv !== 'test',
+  checkReadiness: () => checkDatabaseReady(pool),
 });
 
 const server = app.listen(config.port, () => {
@@ -29,4 +38,6 @@ server.on('error', (error: NodeJS.ErrnoException) => {
   process.exit(1);
 });
 
-registerShutdown(server);
+registerShutdown(server, 10_000, async () => {
+  await closePool(pool);
+});

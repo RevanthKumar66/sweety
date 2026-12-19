@@ -22,6 +22,19 @@ describe('application foundation', () => {
     expect(response.body).not.toHaveProperty('database');
   });
 
+  it('returns a safe unreadiness response when no database checker is configured', async () => {
+    const response = await request(createApp()).get('/api/ready');
+
+    expect(response.status).toBe(503);
+    expect(response.body).toEqual({
+      error: {
+        code: 'SERVICE_UNAVAILABLE',
+        message: 'The service is not ready.',
+      },
+    });
+    expect(JSON.stringify(response.body)).not.toMatch(/postgres|password|5432|sql/i);
+  });
+
   it('returns a JSON not-found error for an unknown API route', async () => {
     const response = await request(createApp()).get('/api/does-not-exist');
 
@@ -78,6 +91,12 @@ describe('application foundation', () => {
 
   it('accepts a configured API port', () => {
     expect(loadConfig({ NODE_ENV: 'test', PORT: '3010' }).port).toBe(3010);
+  });
+
+  it('rejects an invalid DATABASE_URL', () => {
+    expect(() => loadConfig({ NODE_ENV: 'test', DATABASE_URL: 'not-a-url' })).toThrow(
+      'DATABASE_URL must be a valid PostgreSQL connection URL.',
+    );
   });
 
   it('logs request paths without query parameters', () => {

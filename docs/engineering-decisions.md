@@ -15,7 +15,7 @@ Product requirements live in `docs/requirements.md`. Runtime design lives in `do
 | bcrypt                        | Required                          | Password hashing                                                                        |
 | TypeScript                    | Accepted                          | Used by the client and API foundation                                                   |
 | Vite                          | Accepted                          | Minimal React toolchain                                                                 |
-| `pg` parameterized SQL        | Accepted for later implementation | Three-table schema; explicit constraints and aggregation                                |
+| `pg` parameterized SQL        | Accepted                          | Three-table schema; explicit constraints and aggregation                                |
 | Zod                           | Accepted for later implementation | Authoritative request validation                                                        |
 | Server sessions in PostgreSQL | Accepted for later implementation | Logout, expiry, and revocation                                                          |
 | httpOnly session cookie       | Accepted for later implementation | Same-origin SPA                                                                         |
@@ -26,11 +26,11 @@ Product requirements live in `docs/requirements.md`. Runtime design lives in `do
 | React Hook Form               | Deferred                          | Native forms are enough                                                                 |
 | Testing libraries             | Accepted                          | Vitest, Supertest, and React Testing Library for foundation checks; Playwright deferred |
 | Charting libraries            | Deferred                          | Charts are optional                                                                     |
-| Docker                        | Deferred                          | Local database reproducibility is optional                                              |
+| Docker Compose                | Accepted                          | Dedicated local PostgreSQL 18.7 services only                                           |
 | Redis                         | Deferred                          | No current requirement                                                                  |
 | BullMQ                        | Deferred                          | No current requirement                                                                  |
 
-TypeScript, Vite, Vitest, and the React/Express foundation are in place. Database access, validation schemas, sessions, and product features remain unimplemented.
+TypeScript, Vite, Vitest, the React/Express foundation, and PostgreSQL persistence are in place. Validation schemas, sessions, and product features remain unimplemented.
 
 ## Decision records
 
@@ -293,12 +293,59 @@ Month-to-date uses the first day of the selected month through the selected date
 
 **Verification:** Update tests send all three fields, including unchanged edits.
 
+### DEC-17 — Dedicated local PostgreSQL services
+
+**Context:** Local development needs a reproducible PostgreSQL instance, and the host already has an unrelated database on port 5432.
+
+**Problem:** Reusing or inspecting an unrelated database would risk other projects and Sweety data.
+
+**Alternatives:** Require a host PostgreSQL install; reuse port 5432; add dedicated Compose services on free localhost ports.
+
+**Decision:** Use Docker Compose only for Sweety PostgreSQL. Pin `postgres:18.7`. Bind development to `127.0.0.1:5433` with a named volume, and tests to `127.0.0.1:5434` with disposable storage. Do not containerize the API or client.
+
+**Reasoning:** The existing 5432 instance is unrelated and must remain untouched. Distinct ports, names, credentials, and storage keep development and tests isolated.
+
+**Trade-offs:** Local setup now requires Docker Compose. The API and frontend still run through Node.js.
+
+**Verification:** Compose health checks, localhost port bindings, and confirmation that unrelated containers remain running.
+
+### DEC-18 — Small SQL migration runner
+
+**Context:** The schema is three tables plus migration metadata.
+
+**Problem:** Schema changes must be ordered, transactional, and safe to re-run.
+
+**Alternatives:** An established migration library; a small SQL runner.
+
+**Decision:** Use a small runner that applies versioned SQL files with one connection, an advisory lock, SHA-256 checksums, and one transaction per migration. Record success only after commit. Do not run migrations on application startup.
+
+**Reasoning:** The migration set is small. A short runner keeps transaction and failure behavior visible without another framework.
+
+**Trade-offs:** The project owns a little migration code. Applied files must not be edited.
+
+**Verification:** Fresh apply, safe re-run, checksum stability, and failed-migration tests that leave no partial schema and no success record.
+
+### DEC-19 — Separate readiness from process health
+
+**Context:** The API can be running while PostgreSQL is unavailable.
+
+**Problem:** One health endpoint cannot distinguish process liveness from database readiness.
+
+**Alternatives:** Put database status on `/api/health`; add `/api/ready`.
+
+**Decision:** Keep `GET /api/health` as process health. Add `GET /api/ready` for a bounded database and schema check that requires the recorded migration and the required tables. Return a safe `503` when unreadiness occurs, including when a reachable database is uninitialized or incompletely migrated.
+
+**Reasoning:** Operators and later deployment checks need both signals. Clients must not receive connection details.
+
+**Trade-offs:** Callers must use the correct endpoint.
+
+**Verification:** Health stays `200` when the database is down or the schema is incomplete. Readiness returns `200` only for a reachable, fully prepared schema, otherwise a safe `503`.
+
 ## Remaining implementation choices
 
-1. Exact test runner: Vitest or the Node.js test runner.
-2. Whether Playwright smoke tests are added to CI.
-3. Whether optional local database containers are useful after the required app works.
-4. Optional monthly trend charts.
+1. Whether Playwright smoke tests are added to CI.
+2. Optional monthly trend charts.
+3. Operational demo seed data, deferred until bcrypt hashing exists.
 
 ### DEC-16 — Offset pagination for historical readings
 

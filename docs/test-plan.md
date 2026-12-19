@@ -1,6 +1,6 @@
 # Sweety test plan
 
-This plan covers product behavior and risk. Highest risk is incorrect ownership, persisted invalid readings, wrong report ranges, and false authentication. Product tests are not executed yet because those features are not implemented. Foundation checks currently cover process health, unknown API routes, invalid JSON, and the client shell.
+This plan covers product behavior and risk. Highest risk is incorrect ownership, persisted invalid readings, wrong report ranges, and false authentication. Product API tests are not executed yet because those features are not implemented. Foundation checks cover process health, readiness without a database checker, unknown API routes, invalid JSON, and the client shell. Database integration tests now cover migrations, constraints, concurrency, type handling, and isolated test-database safety.
 
 No testing framework is mandated. Use a risk-based mix of unit, API integration, frontend, and browser checks. Do not add tests that only increase counts.
 
@@ -18,13 +18,13 @@ Session tests assume the architecture recommendation: PostgreSQL server sessions
 
 ## Test data and isolation
 
-| ID    | Rule                                                                                  |
-| ----- | ------------------------------------------------------------------------------------- |
-| TD-01 | Tests use a dedicated database or schema, never the development or personal database. |
-| TD-02 | Each test or suite starts from a known state and cleans up afterward.                 |
-| TD-03 | Fixtures include two patients so cross-user access can be proven.                     |
-| TD-04 | Date fixtures control “today” in Asia/Kolkata so future-date tests stay stable.       |
-| TD-05 | Seed data is obviously fake and contains no real patient data.                        |
+| ID    | Rule                                                                                                                                                                        |
+| ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| TD-01 | Tests use `TEST_DATABASE_URL` and the dedicated test instance, never the development or personal database. Missing, unsafe, or matching development targets fail the suite. |
+| TD-02 | Each test or suite starts from a known state and cleans up afterward.                                                                                                       |
+| TD-03 | Fixtures include two patients so cross-user access can be proven.                                                                                                           |
+| TD-04 | Date fixtures control “today” in Asia/Kolkata so future-date tests stay stable.                                                                                             |
+| TD-05 | Seed data is obviously fake and contains no real patient data.                                                                                                              |
 
 ## Authentication
 
@@ -72,19 +72,22 @@ Session tests assume the architecture recommendation: PostgreSQL server sessions
 
 ## Data integrity
 
-| Test ID    | Layer       | Case                                                                               | Expected                                                                       | Traces              |
-| ---------- | ----------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ------------------- |
-| T-READ-09  | Integration | Duplicate slot on the same date for one patient                                    | `A reading already exists for After lunch on this date.` using the actual slot | FR-16, AC-10        |
-| T-READ-09b | Integration | Same slot on different dates for one patient                                       | Both readings stored                                                           | INV-12, AC-25       |
-| T-READ-09c | Integration | Same slot and date for two different patients                                      | Both readings stored                                                           | INV-12, AC-25       |
-| T-READ-10  | Integration | Fifth reading after all four slots exist                                           | `Maximum four readings per day.`                                               | FR-17, FR-22, AC-11 |
-| T-READ-11  | Integration | Concurrent duplicate inserts                                                       | One row stored; one friendly conflict                                          | FR-23, AC-12        |
-| T-READ-12  | Integration | Edit owned reading glucose, date, or slot to a valid free target                   | Stored values change                                                           | FR-12, FR-20, AC-13 |
-| T-READ-13  | Integration | Edit without changing date or slot, including unchanged glucose                    | Success; row unchanged                                                         | FR-25               |
-| T-READ-14  | Integration | Edit into an occupied slot                                                         | Conflict; original rows preserved                                              | FR-16, FR-20        |
-| T-READ-15  | Integration | Delete or edit a nonexistent reading                                               | Not found                                                                      | FR-24               |
-| T-READ-16  | Integration | Delete owned reading                                                               | Row permanently gone                                                           | FR-21, AC-14        |
-| T-READ-17  | Integration | Database rejects out-of-range glucose or duplicate slot if API checks are bypassed | Constraint failure                                                             | NFR-07, DEC-02      |
+| Test ID    | Layer       | Case                                                                               | Expected                                                                                                       | Traces              |
+| ---------- | ----------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ------------------- |
+| T-READ-09  | Integration | Duplicate slot on the same date for one patient                                    | `A reading already exists for After lunch on this date.` using the actual slot                                 | FR-16, AC-10        |
+| T-READ-09b | Integration | Same slot on different dates for one patient                                       | Both readings stored                                                                                           | INV-12, AC-25       |
+| T-READ-09c | Integration | Same slot and date for two different patients                                      | Both readings stored                                                                                           | INV-12, AC-25       |
+| T-READ-10  | Integration | Fifth reading after all four slots exist                                           | `Maximum four readings per day.`                                                                               | FR-17, FR-22, AC-11 |
+| T-READ-11  | Integration | Concurrent duplicate inserts                                                       | One row stored; one friendly conflict                                                                          | FR-23, AC-12        |
+| T-READ-12  | Integration | Edit owned reading glucose, date, or slot to a valid free target                   | Stored values change                                                                                           | FR-12, FR-20, AC-13 |
+| T-READ-13  | Integration | Edit without changing date or slot, including unchanged glucose                    | Success; row unchanged                                                                                         | FR-25               |
+| T-READ-14  | Integration | Edit into an occupied slot                                                         | Conflict; original rows preserved                                                                              | FR-16, FR-20        |
+| T-READ-15  | Integration | Delete or edit a nonexistent reading                                               | Not found                                                                                                      | FR-24               |
+| T-READ-16  | Integration | Delete owned reading                                                               | Row permanently gone                                                                                           | FR-21, AC-14        |
+| T-READ-17  | Integration | Database rejects out-of-range glucose or duplicate slot if API checks are bypassed | Constraint failure                                                                                             | NFR-07, DEC-02      |
+| T-DB-01    | Integration | Fresh test database applies migrations and re-run does not duplicate schema        | Tracking row recorded once; a failed migration leaves no partial schema or success record                      | RR-04               |
+| T-DB-02    | Integration | User, reading, and session constraints, including concurrent duplicate inserts     | Invalid rows rejected; one concurrent winner                                                                   | NFR-07, FR-23       |
+| T-DB-03    | Integration | Date, bigint, readiness, pool shutdown, and unsafe test configuration              | Safe representations; health stays process-only; uninitialized or incomplete reachable databases are not ready | DEC-05, DEC-19      |
 
 ## Reports
 
@@ -165,7 +168,8 @@ Session tests assume the architecture recommendation: PostgreSQL server sessions
 | FR-36, FR-37, FR-38                                  | T-UI-04, T-UI-07, T-UI-08, T-UI-12                                   |
 | NFR-01, NFR-02                                       | T-AUTH-01; setup verification                                        |
 | NFR-06                                               | Server rejects the same invalid payloads the UI would send           |
-| NFR-07                                               | T-READ-17                                                            |
+| NFR-07                                               | T-READ-17, T-DB-01, T-DB-02                                          |
+| Database foundation                                  | T-DB-01, T-DB-02, T-DB-03                                            |
 | NFR-08                                               | Example env file review; no secrets in source                        |
 | NFR-09                                               | TD-01, TD-02                                                         |
 | NFR-12                                               | T-UI-11                                                              |

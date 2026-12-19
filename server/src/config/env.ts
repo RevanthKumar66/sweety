@@ -9,6 +9,8 @@ export interface AppConfig {
   port: number;
   appTimezone: 'Asia/Kolkata';
   serveClient: boolean;
+  databaseUrl?: string;
+  testDatabaseUrl?: string;
 }
 
 const ALLOWED_NODE_ENVS = new Set<NodeEnv>(['development', 'test', 'production']);
@@ -83,6 +85,26 @@ function readTimezone(value: string | undefined): 'Asia/Kolkata' {
   return timezone;
 }
 
+function readOptionalDatabaseUrl(value: string | undefined, name: string): string | undefined {
+  if (value === undefined || value.trim() === '') {
+    return undefined;
+  }
+
+  try {
+    const parsed = new URL(value);
+    if (parsed.protocol !== 'postgres:' && parsed.protocol !== 'postgresql:') {
+      throw new Error(`${name} must use the postgresql protocol.`);
+    }
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith(name)) {
+      throw error;
+    }
+    throw new Error(`${name} must be a valid PostgreSQL connection URL.`, { cause: error });
+  }
+
+  return value;
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const nodeEnv = readNodeEnv(env.NODE_ENV);
 
@@ -91,5 +113,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     port: readPort(env.PORT),
     appTimezone: readTimezone(env.APP_TIMEZONE),
     serveClient: nodeEnv === 'production',
+    databaseUrl: readOptionalDatabaseUrl(env.DATABASE_URL, 'DATABASE_URL'),
+    testDatabaseUrl: readOptionalDatabaseUrl(env.TEST_DATABASE_URL, 'TEST_DATABASE_URL'),
   };
 }

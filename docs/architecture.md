@@ -2,7 +2,7 @@
 
 This document describes the accepted system design for Sweety, including later refinements. Product behavior remains defined in `docs/requirements.md`. API details live in `docs/api-contract.md`. UI design lives in `docs/ui-ux-spec.md`.
 
-The engineering foundation now starts a React client and an Express process. Product features, database access, and measured performance are not implemented yet.
+The engineering foundation now starts a React client and an Express process. PostgreSQL persistence, migrations, and database readiness are implemented. Product features and measured application performance are not implemented yet.
 
 ## Selected architecture
 
@@ -78,7 +78,8 @@ Dependency direction: UI → HTTP API → domain modules → database. Domain mo
 | TanStack Query, Redux, React Hook Form, Tailwind | Convenience                                | Not required                             | Extra dependencies                  | Defer                                          |
 | Vitest or Node test runner + Supertest           | Unit and API tests                         | Required risk coverage needs some runner | Dev dependency                      | Choose at implementation; either is acceptable |
 | Playwright                                       | Browser smoke checks                       | Manual checks possible                   | Heavier CI cost                     | Optional smoke suite                           |
-| Docker, Redis, charts                            | Local DB, cache, graphs                    | Not required now                         | Extra infrastructure                | Defer                                          |
+| Docker Compose                                   | Reproducible local PostgreSQL              | A host install can also work             | Local containers only               | Adopt for local database services              |
+| Redis, charts                                    | Cache, graphs                              | Not required now                         | Extra infrastructure                | Defer                                          |
 
 `pg` parameterized queries send values separately from SQL text, which is the documented way to avoid SQL injection in node-postgres.
 
@@ -171,6 +172,8 @@ Use `BIGINT GENERATED ALWAYS AS IDENTITY` keys. UUIDs are unnecessary for this p
 | `created_at`    | timestamptz  | Default `now()`                     |
 | `updated_at`    | timestamptz  | Default `now()`                     |
 
+Implemented checks also require a trimmed name of length 1–100, a normalized email equal to `lower(btrim(email))`, and a non-empty password hash. Application registration will still normalize and validate before insert.
+
 ### `glucose_readings`
 
 | Column          | Type        | Rules                                          |
@@ -202,6 +205,8 @@ No future-date check in the database. “Today” depends on the application tim
 | `expires_at`    | timestamptz | Required                                       |
 | `created_at`    | timestamptz | Default `now()`                                |
 
+`verifier_hash` is unique. Raw session bearer credentials are never stored.
+
 Sessions exist only because server-side authentication was selected.
 
 ### Slot identifiers and order
@@ -227,6 +232,7 @@ Four allowed keys plus uniqueness means a patient cannot store a fifth reading o
 | Duplicate-slot protection                 | Same unique constraint                       |
 | Report range for one user                 | Same unique constraint leading columns       |
 | Session lookup                            | Primary key `sessions.id`                    |
+| Session lookup by verifier                | Unique `sessions.verifier_hash`              |
 | Session cleanup / logout-all later        | `sessions.user_id`, `sessions.expires_at`    |
 
 Do not add a second `(user_id, reading_date)` index unless measurement shows the unique index is insufficient. Do not add `(id, user_id)`.
@@ -361,11 +367,19 @@ docs/            requirements, architecture, API, decisions, tests
 README.md        local setup
 ```
 
-Current process configuration uses `NODE_ENV`, `PORT`, and `APP_TIMEZONE`. The runtime is pinned to Node.js 22.24.0. `PORT` defaults to 3000 and can be set to 3010 when 3000 is occupied. `APP_TIMEZONE` must be `Asia/Kolkata`. The process health endpoint `GET /api/health` reports only that the API process is running. It does not report database readiness. Request logs record method, path, status, and duration. Query strings are omitted.
+Current process configuration uses `NODE_ENV`, `PORT`, `APP_TIMEZONE`, and `DATABASE_URL`. The runtime is pinned to Node.js 22.24.0. `PORT` defaults to 3000 and can be set to 3010 when 3000 is occupied. `APP_TIMEZONE` must be `Asia/Kolkata`. The process health endpoint `GET /api/health` reports only that the API process is running. `GET /api/ready` reports database readiness only when the required migration is recorded and the required tables exist. It does not run migrations. Request logs record method, path, status, and duration. Query strings are omitted.
 
-Later packages will require `DATABASE_URL`, `TEST_DATABASE_URL`, `APP_ORIGIN`, `SESSION_COOKIE_SECURE`, and `BCRYPT_COST`. Migrations will live with the server and be applied explicitly. Seed data must be fake. Tests use `TEST_DATABASE_URL` only.
+Local development uses Docker Compose services `sweety-postgres` on `127.0.0.1:5433` and `sweety-postgres-test` on `127.0.0.1:5434`, both on PostgreSQL 18.7. The development service keeps a named volume. The test service uses disposable storage. An unrelated host or container PostgreSQL instance on port 5432 is not used.
 
-Continuous integration currently installs dependencies from the lockfile, then runs lint, formatting verification, type checks, foundation tests, and production builds. Database-backed tests and a PostgreSQL service will be added with the database package. Browser smoke tests can be added if they stay cheap enough to run regularly.
+The API uses one `pg` pool with a maximum of 10 connections, a 5 second connection timeout, and a 10 second idle timeout. Checked-out clients are released in `finally` blocks. Transactions use one checked-out connection. Pool shutdown runs after HTTP shutdown.
+
+Migrations are versioned SQL files under `server/migrations`. An explicit command applies them with one connection, a PostgreSQL advisory lock, checksum tracking in `schema_migrations`, and one transaction per migration. Schema changes and the matching `schema_migrations` row commit together. A failed migration is rolled back and is not recorded as applied. Application startup does not run migrations.
+
+`pg` returns `date`, `timestamptz`, `int8`, and `numeric` values as strings. Calendar dates stay `YYYY-MM-DD`. Bigint identifiers stay decimal strings at application boundaries. Later report counts convert integer strings with an explicit safe-integer parser. Later averages keep PostgreSQL `numeric` text until one-decimal formatting.
+
+Later packages will require `APP_ORIGIN`, `SESSION_COOKIE_SECURE`, and `BCRYPT_COST`. Seed data must be fake. The operational demo seed is deferred until bcrypt hashing exists. Tests use `TEST_DATABASE_URL` only, verify the connected database identity, and refuse to run if the test target matches `DATABASE_URL`.
+
+Continuous integration installs dependencies from the lockfile, then runs lint, formatting verification, type checks, test-database migrations, database and foundation tests, and production builds against an isolated PostgreSQL 18.7 service. Browser smoke tests can be added if they stay cheap enough to run regularly.
 
 ## Threat and failure notes
 

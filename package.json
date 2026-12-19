@@ -18,7 +18,15 @@
     "test": "npm run test --workspace=server && npm run test --workspace=client",
     "build": "npm run build --workspace=client && npm run build --workspace=server",
     "check": "npm run lint && npm run format:check && npm run typecheck && npm test && npm run build",
-    "start": "npm run start --workspace=server"
+    "start": "npm run start --workspace=server",
+    "db:up": "node scripts/db.mjs up",
+    "db:down": "node scripts/db.mjs down",
+    "db:health": "node scripts/db.mjs health",
+    "db:migrate": "npm run db:migrate --workspace=server",
+    "db:test:up": "node scripts/db.mjs test-up",
+    "db:test:down": "node scripts/db.mjs test-down",
+    "db:migrate:test": "npm run db:migrate:test --workspace=server",
+    "db:test": "npm run db:test:up && npm run db:migrate:test && npm run test --workspace=server"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
