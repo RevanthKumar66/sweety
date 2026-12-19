@@ -2,7 +2,7 @@
 
 Sweety is a responsive web application for individual patients to record blood glucose readings and review historical statistical reports. Each patient manages only their own data.
 
-Reading, report, and product screens are not implemented yet. This repository currently contains the engineering foundation, PostgreSQL persistence, authentication, migrations, and continuous integration configuration.
+Report and product screens are not implemented yet. This repository currently contains the engineering foundation, PostgreSQL persistence, authentication, reading management APIs, migrations, and continuous integration configuration.
 
 ## Technology stack
 
@@ -179,12 +179,13 @@ Implemented now:
 - Database readiness endpoint at `GET /api/ready`
 - Dedicated local PostgreSQL services, versioned migrations, and connection pooling
 - Registration, login, logout, session restoration, CSRF protection, and demo seed data
-- Database constraint tests, authentication tests, foundation tests, lint, type checking, and production builds
+- Authenticated reading create, list, retrieve, replace, and delete APIs with ownership checks
+- Database constraint tests, authentication tests, reading tests, foundation tests, lint, type checking, and production builds
 - GitHub Actions workflow definition with an isolated PostgreSQL service
 
 Not implemented yet:
 
-- Reading management and reports
+- Reports
 - Product screens and illustrations
 
 Database tests use independent synthetic fixtures and do not write to the development database. In-memory login throttling resets when the API process restarts and is not shared across instances.

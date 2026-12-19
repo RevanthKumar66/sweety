@@ -66,7 +66,7 @@ export function setCookieHeaders(response: { headers: Record<string, unknown> })
 
 export function withCsrf(
   agent: ReturnType<typeof request.agent>,
-  method: 'post',
+  method: 'post' | 'put' | 'delete',
   path: string,
   csrfToken: string,
 ) {
