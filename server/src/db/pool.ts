@@ -64,6 +64,27 @@ export async function withTransaction<T>(
   });
 }
 
+export async function withRepeatableRead<T>(
+  pool: DatabasePool,
+  work: (client: DatabaseClient) => Promise<T>,
+): Promise<T> {
+  return withClient(pool, async (client) => {
+    await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+    try {
+      const result = await work(client);
+      await client.query('COMMIT');
+      return result;
+    } catch (error) {
+      try {
+        await client.query('ROLLBACK');
+      } catch {
+        // Keep the original failure. The connection is released in withClient.
+      }
+      throw error;
+    }
+  });
+}
+
 export async function closePool(pool: DatabasePool | undefined): Promise<void> {
   if (!pool) {
     return;

@@ -5,6 +5,7 @@ import { createAuthRouter, type AuthRuntime } from './auth/routes.js';
 import { errorHandler, notFoundHandler } from './http/errors.js';
 import { requestLog } from './http/request-log.js';
 import { securityHeaders } from './http/security-headers.js';
+import { createReadingsRouter } from './readings/routes.js';
 import { healthRouter } from './routes/health.js';
 import { createReadyRouter, type ReadinessChecker } from './routes/ready.js';
 
@@ -33,6 +34,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
   app.use('/api', healthRouter);
   app.use('/api', createReadyRouter(options.checkReadiness));
   app.use('/api', createAuthRouter(options.auth));
+  app.use('/api', createReadingsRouter(options.auth));
 
   app.use('/api', notFoundHandler);
 
