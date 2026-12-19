@@ -70,3 +70,9 @@ Accepted additions: TypeScript and Vite. Later packages will add `pg` with param
 ## Documentation maintenance
 
 Keep requirements, architecture, API, UI, decisions, and tests aligned when behavior changes. Do not treat deferred tools as mandatory.
+
+## Git and attribution
+
+- Create a commit only after the owner approves it.
+- Use the repository-local owner identity for commits.
+- Do not add unsolicited automatic tool-attribution trailers.
