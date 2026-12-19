@@ -1,0 +1,17 @@
+export const AUTH_MESSAGES = {
+  nameRequired: 'Name is required.',
+  nameLength: 'Name must be between 1 and 100 characters.',
+  emailRequired: 'Email is required.',
+  emailInvalid: 'Enter a valid email address.',
+  passwordRequired: 'Password is required.',
+  passwordMin: 'Password must be at least 8 characters.',
+  passwordMaxBytes: 'Password must be at most 72 UTF-8 bytes.',
+  emailTaken: 'An account with this email already exists.',
+  invalidCredentials: 'Invalid email or password.',
+  unauthenticated: 'Authentication required.',
+  sessionExpired: 'Your session has expired. Sign in again.',
+  csrfFailed: 'The request could not be verified.',
+  rateLimited: 'Too many attempts. Try again later.',
+  unavailable: 'The service is temporarily unavailable.',
+  invalidBody: 'Request body must be a JSON object.',
+} as const;

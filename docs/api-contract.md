@@ -4,7 +4,7 @@ Base path: `/api`. JSON request and response bodies. Dates are `YYYY-MM-DD`. Slo
 
 Authenticated requests send the session cookie. `POST`, `PUT`, and `DELETE` send `X-CSRF-Token`. Register and login use the anonymous CSRF token from `GET /api/auth/csrf`. Authenticated mutations use the session CSRF token.
 
-This product contract is accepted design. Product endpoints are not implemented yet. The current API process exposes `GET /api/health` for process health and `GET /api/ready` for database readiness.
+This product contract is accepted design. Authentication, process health, and database readiness are implemented. Reading and report endpoints are not implemented yet.
 
 ### `GET /api/health`
 
@@ -115,7 +115,11 @@ Success `200`:
 }
 ```
 
-Used by the register and login screens before submit.
+Used by the register and login screens before submit. The response is not cached publicly.
+
+If the request has no valid session, the API sets an httpOnly pre-authentication cookie and returns a short-lived anonymous CSRF token bound to that cookie. If the request already has a valid session, the API returns the session CSRF token.
+
+Anonymous and session tokens are not interchangeable.
 
 ### `POST /api/auth/register`
 
@@ -143,7 +147,9 @@ Success `201`:
 
 Does not create a session or set a session cookie. The client then opens the login screen.
 
-Failures: `400` validation, `403 CSRF_FAILED`, `409 EMAIL_TAKEN`.
+The request must send `Origin` matching `APP_ORIGIN` and the anonymous `X-CSRF-Token`. Registration reveals that a normalized email is already taken.
+
+Failures: `400` validation, `403 CSRF_FAILED`, `409 EMAIL_TAKEN`, `429 RATE_LIMITED`.
 
 Tests: T-AUTH-01 to T-AUTH-04b.
 
@@ -169,11 +175,13 @@ Success `200`:
 }
 ```
 
-Sets a new session cookie.
+Sets a new session cookie and clears the pre-authentication CSRF cookie. A previously presented valid session is replaced. Other device sessions remain active.
 
-Failures: `400` missing fields, `401 INVALID_CREDENTIALS`, `403 CSRF_FAILED`, `429 RATE_LIMITED`.
+The session cookie is `sweety.sid` for local HTTP and `__Host-sweety.sid` when `Secure` is enabled. Cookie flags are `HttpOnly`, `SameSite=Lax`, `Path=/`, and `Secure` in HTTPS production. The cookie value is not returned in JSON.
 
-Unknown email and wrong password use the same `401` body.
+Failures: `400` missing fields, `401 INVALID_CREDENTIALS`, `403 CSRF_FAILED`, `429 RATE_LIMITED`, `503 SERVICE_UNAVAILABLE`.
+
+Unknown email and wrong password use the same `401` body: `Invalid email or password.`
 
 Tests: T-AUTH-05, T-AUTH-06.
 
@@ -183,7 +191,9 @@ Authentication: required. CSRF: required.
 
 Success `204`. Deletes the session and clears the cookie.
 
-Failures: `401`, `403`.
+The request must send the session CSRF token and a trusted `Origin`. Repeated logout after the session is gone returns `401`.
+
+Failures: `401`, `403`, `503`.
 
 Tests: T-AUTH-09.
 
@@ -200,9 +210,9 @@ Success `200`:
 }
 ```
 
-Used to restore the SPA session after reload.
+Used to restore the SPA session after reload. The response is not cached publicly.
 
-Failures: `401`.
+Failures: `401`, `503`. Expired sessions use `Your session has expired. Sign in again.`
 
 Tests: T-AUTH-07, T-AUTH-08.
 

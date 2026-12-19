@@ -2,7 +2,7 @@
 
 Sweety is a responsive web application for individual patients to record blood glucose readings and review historical statistical reports. Each patient manages only their own data.
 
-The product features are not implemented yet. This repository currently contains the engineering foundation, PostgreSQL persistence, migrations, and continuous integration configuration.
+Reading, report, and product screens are not implemented yet. This repository currently contains the engineering foundation, PostgreSQL persistence, authentication, migrations, and continuous integration configuration.
 
 ## Technology stack
 
@@ -99,7 +99,7 @@ npm run db:migrate
 npm run dev
 ```
 
-This starts the API on port 3000 and the Vite client on port 5173. The Vite server proxies `/api` to the API so the browser stays on one origin. The API requires `DATABASE_URL`.
+This starts the API on port 3000 and the Vite client on port 5173. The Vite server proxies `/api` to the API so the browser stays on one origin. The API requires `DATABASE_URL`. Authentication also requires `APP_ORIGIN`, `CSRF_SECRET`, `SESSION_COOKIE_SECURE`, and `BCRYPT_COST`. Local defaults are documented in `.env.example`.
 
 `PORT` is configurable. If port 3000 is already in use, start development with the local workaround `PORT=3010`. The Vite proxy reads the same `PORT` value from the environment or the root `.env` file.
 
@@ -110,6 +110,23 @@ npm run dev
 ```
 
 Open `http://localhost:5173`. `GET /api/health` reports process health. `GET /api/ready` reports whether the configured database and required schema are available.
+
+## Demo seed
+
+The development seed creates one synthetic patient and sample readings. It does not reset the database, overwrite existing readings, or change an existing password.
+
+```bash
+# PowerShell
+$env:SWEETY_ALLOW_DEV_SEED = "1"
+npm run db:seed
+```
+
+Local demonstration credentials:
+
+- Email: `lina.demo@example.com`
+- Password: `demo-password-only`, unless `SWEETY_DEMO_PASSWORD` is set
+
+These credentials are for local demonstration only. The seed refuses production, refuses the test database, and stops if `lina.demo@example.com` already belongs to an account that cannot be reused safely.
 
 ## Quality checks
 
@@ -139,16 +156,19 @@ In production, Express serves the built client and the API from one origin. Unkn
 
 ## Environment configuration
 
-| Variable                | Status         | Purpose                                                                   |
-| ----------------------- | -------------- | ------------------------------------------------------------------------- |
-| `NODE_ENV`              | Required now   | `development`, `test`, or `production`. Defaults to `development`.        |
-| `PORT`                  | Required now   | API listen port. Defaults to `3000`. Use `3010` if `3000` is occupied.    |
-| `APP_TIMEZONE`          | Required now   | Must be `Asia/Kolkata`.                                                   |
-| `DATABASE_URL`          | Required now   | Development or production database connection. Required to start the API. |
-| `TEST_DATABASE_URL`     | Required now   | Isolated test database. Tests must never use the development database.    |
-| `APP_ORIGIN`            | Required later | Same-origin application URL for later session and CSRF work.              |
-| `SESSION_COOKIE_SECURE` | Required later | Cookie security flag for later authentication.                            |
-| `BCRYPT_COST`           | Required later | Password hashing cost for later authentication.                           |
+| Variable                | Status       | Purpose                                                                                 |
+| ----------------------- | ------------ | --------------------------------------------------------------------------------------- |
+| `NODE_ENV`              | Required now | `development`, `test`, or `production`. Defaults to `development`.                      |
+| `PORT`                  | Required now | API listen port. Defaults to `3000`. Use `3010` if `3000` is occupied.                  |
+| `APP_TIMEZONE`          | Required now | Must be `Asia/Kolkata`.                                                                 |
+| `DATABASE_URL`          | Required now | Development or production database connection. Required to start the API.               |
+| `TEST_DATABASE_URL`     | Required now | Isolated test database. Tests must never use the development database.                  |
+| `APP_ORIGIN`            | Required now | Exact browser origin used for CSRF checks. Local Vite uses `http://localhost:5173`.     |
+| `SESSION_COOKIE_SECURE` | Required now | Must be `true` in production. Local HTTP development uses `false`.                      |
+| `BCRYPT_COST`           | Required now | Password hashing cost. Defaults to `12`, or `4` in automated tests.                     |
+| `CSRF_SECRET`           | Required now | HMAC secret for anonymous CSRF tokens. Production must not use the example placeholder. |
+| `SWEETY_ALLOW_DEV_SEED` | Seed only    | Must be `1` to run the development demo seed.                                           |
+| `SWEETY_DEMO_PASSWORD`  | Seed only    | Optional local demo password. Defaults to `demo-password-only`.                         |
 
 ## Current status
 
@@ -158,16 +178,15 @@ Implemented now:
 - Process health endpoint at `GET /api/health`
 - Database readiness endpoint at `GET /api/ready`
 - Dedicated local PostgreSQL services, versioned migrations, and connection pooling
-- Database constraint tests, foundation tests, lint, type checking, and production builds
+- Registration, login, logout, session restoration, CSRF protection, and demo seed data
+- Database constraint tests, authentication tests, foundation tests, lint, type checking, and production builds
 - GitHub Actions workflow definition with an isolated PostgreSQL service
 
 Not implemented yet:
 
-- Demo seed data with a real bcrypt hash
-- Registration, sign-in, sessions, and CSRF
 - Reading management and reports
 - Product screens and illustrations
 
-The operational demo seed remains deferred until bcrypt hashing is implemented. Database tests use independent synthetic fixtures and do not write to the development database.
+Database tests use independent synthetic fixtures and do not write to the development database. In-memory login throttling resets when the API process restarts and is not shared across instances.
 
 GitHub Actions runs the quality workflow against an isolated PostgreSQL service.

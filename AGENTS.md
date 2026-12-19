@@ -23,7 +23,7 @@ If a behavior change is needed, update the relevant documents and keep them cons
 - PostgreSQL
 - bcrypt for password hashing
 
-Accepted additions: TypeScript and Vite. `pg` with parameterized SQL is used for PostgreSQL access. Later packages will add Zod and PostgreSQL-backed server sessions with an httpOnly cookie. The UI uses a custom CSS token system. Docker Compose is accepted only for dedicated local PostgreSQL services. Prisma, JWT, TanStack Query, Redux, React Hook Form, Tailwind, charting libraries, Redis, and BullMQ are not part of the current design. Do not add a dependency without a documented problem it solves.
+Accepted additions: TypeScript and Vite. `pg` with parameterized SQL is used for PostgreSQL access. Zod validates requests. Authentication uses bcrypt and PostgreSQL-backed server sessions with an httpOnly cookie. The UI uses a custom CSS token system. Docker Compose is accepted only for dedicated local PostgreSQL services. Prisma, JWT, TanStack Query, Redux, React Hook Form, Tailwind, charting libraries, Redis, and BullMQ are not part of the current design. Do not add a dependency without a documented problem it solves.
 
 ## Invariants to preserve
 

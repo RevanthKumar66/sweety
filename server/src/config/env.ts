@@ -11,9 +11,15 @@ export interface AppConfig {
   serveClient: boolean;
   databaseUrl?: string;
   testDatabaseUrl?: string;
+  appOrigin: string;
+  sessionCookieSecure: boolean;
+  bcryptCost: number;
+  csrfSecret: string;
 }
 
 const ALLOWED_NODE_ENVS = new Set<NodeEnv>(['development', 'test', 'production']);
+const LOCAL_CSRF_PLACEHOLDER = 'local-dev-csrf-secret-not-for-production';
+const TEST_CSRF_PLACEHOLDER = 'test-csrf-secret-not-for-production';
 
 function parseEnvFile(contents: string): Record<string, string> {
   const values: Record<string, string> = {};
@@ -105,6 +111,89 @@ function readOptionalDatabaseUrl(value: string | undefined, name: string): strin
   return value;
 }
 
+function readAppOrigin(value: string | undefined, nodeEnv: NodeEnv): string {
+  const fallback = nodeEnv === 'production' ? undefined : 'http://localhost:5173';
+  const raw = value?.trim() || fallback;
+  if (!raw) {
+    throw new Error('APP_ORIGIN is required in production.');
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch (error) {
+    throw new Error('APP_ORIGIN must be a valid origin URL.', { cause: error });
+  }
+
+  if (parsed.origin !== raw) {
+    throw new Error('APP_ORIGIN must be an origin without a path.');
+  }
+
+  if (nodeEnv === 'production' && parsed.protocol !== 'https:') {
+    throw new Error('APP_ORIGIN must use HTTPS in production.');
+  }
+
+  return parsed.origin;
+}
+
+function readBooleanFlag(value: string | undefined, name: string): boolean | undefined {
+  if (value === undefined || value.trim() === '') {
+    return undefined;
+  }
+  if (value === 'true') {
+    return true;
+  }
+  if (value === 'false') {
+    return false;
+  }
+  throw new Error(`${name} must be true or false.`);
+}
+
+function readSessionCookieSecure(value: string | undefined, nodeEnv: NodeEnv): boolean {
+  const configured = readBooleanFlag(value, 'SESSION_COOKIE_SECURE');
+  if (nodeEnv === 'production') {
+    if (configured === false) {
+      throw new Error('SESSION_COOKIE_SECURE must be true in production.');
+    }
+    return true;
+  }
+  return configured ?? false;
+}
+
+function readBcryptCost(value: string | undefined, nodeEnv: NodeEnv): number {
+  const fallback = nodeEnv === 'test' ? '4' : '12';
+  const raw = value ?? fallback;
+  if (!/^[0-9]+$/.test(raw)) {
+    throw new Error('BCRYPT_COST must be an integer.');
+  }
+  const cost = Number(raw);
+  const minimum = nodeEnv === 'production' ? 12 : nodeEnv === 'test' ? 4 : 10;
+  if (cost < minimum || cost > 15) {
+    throw new Error(`BCRYPT_COST must be an integer between ${minimum} and 15.`);
+  }
+  return cost;
+}
+
+function readCsrfSecret(value: string | undefined, nodeEnv: NodeEnv): string {
+  const fallback =
+    nodeEnv === 'production'
+      ? undefined
+      : nodeEnv === 'test'
+        ? TEST_CSRF_PLACEHOLDER
+        : LOCAL_CSRF_PLACEHOLDER;
+  const secret = value?.trim() || fallback;
+  if (!secret || secret.length < 32) {
+    throw new Error('CSRF_SECRET must be at least 32 characters.');
+  }
+  if (
+    nodeEnv === 'production' &&
+    (secret === LOCAL_CSRF_PLACEHOLDER || secret === TEST_CSRF_PLACEHOLDER)
+  ) {
+    throw new Error('CSRF_SECRET must not use a development or test placeholder in production.');
+  }
+  return secret;
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const nodeEnv = readNodeEnv(env.NODE_ENV);
 
@@ -115,5 +204,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     serveClient: nodeEnv === 'production',
     databaseUrl: readOptionalDatabaseUrl(env.DATABASE_URL, 'DATABASE_URL'),
     testDatabaseUrl: readOptionalDatabaseUrl(env.TEST_DATABASE_URL, 'TEST_DATABASE_URL'),
+    appOrigin: readAppOrigin(env.APP_ORIGIN, nodeEnv),
+    sessionCookieSecure: readSessionCookieSecure(env.SESSION_COOKIE_SECURE, nodeEnv),
+    bcryptCost: readBcryptCost(env.BCRYPT_COST, nodeEnv),
+    csrfSecret: readCsrfSecret(env.CSRF_SECRET, nodeEnv),
   };
 }

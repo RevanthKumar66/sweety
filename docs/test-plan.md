@@ -1,6 +1,6 @@
 # Sweety test plan
 
-This plan covers product behavior and risk. Highest risk is incorrect ownership, persisted invalid readings, wrong report ranges, and false authentication. Product API tests are not executed yet because those features are not implemented. Foundation checks cover process health, readiness without a database checker, unknown API routes, invalid JSON, and the client shell. Database integration tests now cover migrations, constraints, concurrency, type handling, and isolated test-database safety.
+This plan covers product behavior and risk. Highest risk is incorrect ownership, persisted invalid readings, wrong report ranges, and false authentication. Authentication API tests now cover registration, login, sessions, CSRF, logout, concurrent throttling, and safe seed refusal. Foundation checks cover process health, readiness without a database checker, unknown API routes, invalid JSON, and the client shell. Database integration tests cover migrations, constraints, concurrency, type handling, and isolated test-database safety. Reading and report API tests are not executed yet because those features are not implemented.
 
 No testing framework is mandated. Use a risk-based mix of unit, API integration, frontend, and browser checks. Do not add tests that only increase counts.
 
@@ -14,7 +14,7 @@ No testing framework is mandated. Use a risk-based mix of unit, API integration,
 | Browser         | Main journeys, responsive layout, keyboard access, visible focus                      |
 | Manual          | Confirmation delete, interrupted requests, copy review for clinical language          |
 
-Session tests assume the architecture recommendation: PostgreSQL server sessions, httpOnly cookie, and CSRF header on writes. No tests have been executed.
+Session tests use PostgreSQL server sessions, an httpOnly cookie, and the CSRF header on writes. Browser cookie behavior is not fully verified by `Set-Cookie` header checks alone.
 
 ## Test data and isolation
 
@@ -44,7 +44,7 @@ Session tests assume the architecture recommendation: PostgreSQL server sessions
 | T-AUTH-11  | Integration | Register, login, or authenticated mutation with missing or wrong CSRF token        | `403 CSRF_FAILED`; no account, session, or reading change                               | FR-08, DEC-11         |
 | T-AUTH-15  | Integration | Session older than 7 days                                                          | Rejected and removed; later cleanup leaves no expired row                               | FR-08, AC-04          |
 | T-AUTH-12  | Integration | Password longer than 72 UTF-8 bytes                                                | Clear validation error; no user created                                                 | ASM-11                |
-| T-AUTH-13  | Integration | Repeated failed logins beyond the configured limit                                 | `429 RATE_LIMITED`                                                                      | FR-07                 |
+| T-AUTH-13  | Integration | Repeated or concurrent failed logins beyond the configured limit                   | `429 RATE_LIMITED`; concurrent failures cannot exceed the attempt cap                   | FR-07                 |
 | T-AUTH-14  | Integration | Login response                                                                     | Session cookie is httpOnly; response body has no session secret                         | FR-02, NFR-02         |
 
 ## Authorization

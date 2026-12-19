@@ -6,31 +6,31 @@ Product requirements live in `docs/requirements.md`. Runtime design lives in `do
 
 ## Technology classification
 
-| Technology                    | Status                            | Notes                                                                                   |
-| ----------------------------- | --------------------------------- | --------------------------------------------------------------------------------------- |
-| React                         | Required                          | User interface                                                                          |
-| Node.js                       | Required                          | Server runtime                                                                          |
-| Express                       | Required                          | HTTP API                                                                                |
-| PostgreSQL                    | Required                          | System of record                                                                        |
-| bcrypt                        | Required                          | Password hashing                                                                        |
-| TypeScript                    | Accepted                          | Used by the client and API foundation                                                   |
-| Vite                          | Accepted                          | Minimal React toolchain                                                                 |
-| `pg` parameterized SQL        | Accepted                          | Three-table schema; explicit constraints and aggregation                                |
-| Zod                           | Accepted for later implementation | Authoritative request validation                                                        |
-| Server sessions in PostgreSQL | Accepted for later implementation | Logout, expiry, and revocation                                                          |
-| httpOnly session cookie       | Accepted for later implementation | Same-origin SPA                                                                         |
-| JWT                           | Rejected for now                  | Revocation and XSS trade-offs are worse for this app                                    |
-| Prisma                        | Rejected for now                  | ORM is unnecessary for the current schema                                               |
-| Tailwind CSS                  | Deferred                          | No current requirement                                                                  |
-| TanStack Query                | Deferred                          | Local React state is enough                                                             |
-| React Hook Form               | Deferred                          | Native forms are enough                                                                 |
-| Testing libraries             | Accepted                          | Vitest, Supertest, and React Testing Library for foundation checks; Playwright deferred |
-| Charting libraries            | Deferred                          | Charts are optional                                                                     |
-| Docker Compose                | Accepted                          | Dedicated local PostgreSQL 18.7 services only                                           |
-| Redis                         | Deferred                          | No current requirement                                                                  |
-| BullMQ                        | Deferred                          | No current requirement                                                                  |
+| Technology                    | Status           | Notes                                                                                   |
+| ----------------------------- | ---------------- | --------------------------------------------------------------------------------------- |
+| React                         | Required         | User interface                                                                          |
+| Node.js                       | Required         | Server runtime                                                                          |
+| Express                       | Required         | HTTP API                                                                                |
+| PostgreSQL                    | Required         | System of record                                                                        |
+| bcrypt                        | Required         | Password hashing                                                                        |
+| TypeScript                    | Accepted         | Used by the client and API foundation                                                   |
+| Vite                          | Accepted         | Minimal React toolchain                                                                 |
+| `pg` parameterized SQL        | Accepted         | Three-table schema; explicit constraints and aggregation                                |
+| Zod                           | Accepted         | Authoritative request validation                                                        |
+| Server sessions in PostgreSQL | Accepted         | Logout, expiry, and revocation                                                          |
+| httpOnly session cookie       | Accepted         | Same-origin SPA                                                                         |
+| JWT                           | Rejected for now | Revocation and XSS trade-offs are worse for this app                                    |
+| Prisma                        | Rejected for now | ORM is unnecessary for the current schema                                               |
+| Tailwind CSS                  | Deferred         | No current requirement                                                                  |
+| TanStack Query                | Deferred         | Local React state is enough                                                             |
+| React Hook Form               | Deferred         | Native forms are enough                                                                 |
+| Testing libraries             | Accepted         | Vitest, Supertest, and React Testing Library for foundation checks; Playwright deferred |
+| Charting libraries            | Deferred         | Charts are optional                                                                     |
+| Docker Compose                | Accepted         | Dedicated local PostgreSQL 18.7 services only                                           |
+| Redis                         | Deferred         | No current requirement                                                                  |
+| BullMQ                        | Deferred         | No current requirement                                                                  |
 
-TypeScript, Vite, Vitest, the React/Express foundation, and PostgreSQL persistence are in place. Validation schemas, sessions, and product features remain unimplemented.
+TypeScript, Vite, Vitest, the React/Express foundation, PostgreSQL persistence, Zod validation, and cookie sessions are in place. Reading, report, and product UI features remain unimplemented.
 
 ## Decision records
 
@@ -341,11 +341,27 @@ Month-to-date uses the first day of the selected month through the selected date
 
 **Verification:** Health stays `200` when the database is down or the schema is incomplete. Readiness returns `200` only for a reachable, fully prepared schema, otherwise a safe `503`.
 
+### DEC-20 — Bound anonymous CSRF tokens to a pre-authentication cookie
+
+**Context:** Register and login need CSRF protection before a session exists. The accepted architecture required a short-lived anonymous token but did not fully specify how that token is bound to one browser.
+
+**Problem:** An unbound anonymous token could be copied or substituted across browsers.
+
+**Alternatives:** Store anonymous CSRF state in PostgreSQL; use an unsigned double-submit cookie; bind a signed token to an httpOnly pre-authentication cookie.
+
+**Decision:** `GET /api/auth/csrf` sets an httpOnly pre-authentication cookie and returns an HMAC token bound to that cookie for two hours. Register and login require that anonymous token, a matching cookie, and an exact `APP_ORIGIN`. After login, the session CSRF token replaces the anonymous context. Authenticated and anonymous tokens cannot be substituted for each other.
+
+**Reasoning:** This keeps CSRF protection without a new table, binds the token to one browser, and follows the synchronizer-token approach already chosen for sessions.
+
+**Trade-offs:** The SPA must call `GET /api/auth/csrf` before register or login. Direct API clients must send `Origin`. Registration still discloses duplicate emails.
+
+**Verification:** Tests cover bootstrap, missing or foreign tokens, origin rejection, token expiry, tampering, anonymous versus session tokens, rotation after login, expired-session recovery, and logout with the session token.
+
 ## Remaining implementation choices
 
 1. Whether Playwright smoke tests are added to CI.
 2. Optional monthly trend charts.
-3. Operational demo seed data, deferred until bcrypt hashing exists.
+3. Browser smoke tests remain optional.
 
 ### DEC-16 — Offset pagination for historical readings
 
