@@ -4,15 +4,38 @@ export interface ApiErrorBody {
   error: {
     code: string;
     message: string;
+    fields?: Record<string, string>;
   };
 }
 
-export function sendError(code: string, message: string): ApiErrorBody {
+export class HttpError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly fields?: Record<string, string>;
+  readonly retryAfterSeconds?: number;
+
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    options?: { fields?: Record<string, string>; retryAfterSeconds?: number },
+  ) {
+    super(message);
+    this.name = 'HttpError';
+    this.status = status;
+    this.code = code;
+    this.fields = options?.fields;
+    this.retryAfterSeconds = options?.retryAfterSeconds;
+  }
+}
+
+export function sendError(
+  code: string,
+  message: string,
+  fields?: Record<string, string>,
+): ApiErrorBody {
   return {
-    error: {
-      code,
-      message,
-    },
+    error: fields ? { code, message, fields } : { code, message },
   };
 }
 
@@ -52,6 +75,30 @@ function isPayloadTooLarge(error: unknown): boolean {
   return isRecord(error) && error.type === 'entity.too.large';
 }
 
+export function isDatabaseUnavailable(error: unknown): boolean {
+  if (!isRecord(error)) {
+    return false;
+  }
+
+  const code = typeof error.code === 'string' ? error.code : undefined;
+  if (
+    code === 'ECONNREFUSED' ||
+    code === 'ECONNRESET' ||
+    code === 'ETIMEDOUT' ||
+    code === 'ENOTFOUND' ||
+    code === '57P01' ||
+    code === '57P02' ||
+    code === '57P03' ||
+    code === '53300'
+  ) {
+    return true;
+  }
+
+  return (
+    error instanceof Error && /connect|timeout|ECONNREFUSED|not queryable/i.test(error.message)
+  );
+}
+
 export const notFoundHandler: RequestHandler = (_req, res) => {
   res.status(404).json(sendError('NOT_FOUND', 'The requested resource was not found.'));
 };
@@ -62,6 +109,14 @@ export const errorHandler: ErrorRequestHandler = (error, _req, res, next) => {
     return;
   }
 
+  if (error instanceof HttpError) {
+    if (error.retryAfterSeconds !== undefined) {
+      res.setHeader('Retry-After', String(error.retryAfterSeconds));
+    }
+    res.status(error.status).json(sendError(error.code, error.message, error.fields));
+    return;
+  }
+
   if (isJsonParseError(error)) {
     res.status(400).json(sendError('VALIDATION_ERROR', 'Request body must be valid JSON.'));
     return;
@@ -69,6 +124,13 @@ export const errorHandler: ErrorRequestHandler = (error, _req, res, next) => {
 
   if (isPayloadTooLarge(error)) {
     res.status(413).json(sendError('VALIDATION_ERROR', 'Request body is too large.'));
+    return;
+  }
+
+  if (isDatabaseUnavailable(error)) {
+    res
+      .status(503)
+      .json(sendError('SERVICE_UNAVAILABLE', 'The service is temporarily unavailable.'));
     return;
   }
 

@@ -1,6 +1,8 @@
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createApp } from './app.js';
+import { createAuthRuntime } from './auth/runtime.js';
+import { deleteExpiredSessions } from './auth/sessions.js';
 import { loadConfig, loadRootEnvFile } from './config/env.js';
 import { checkDatabaseReady } from './db/ready.js';
 import { closePool, createPool } from './db/pool.js';
@@ -17,12 +19,14 @@ if (!config.databaseUrl) {
 }
 
 const pool = createPool({ connectionString: config.databaseUrl });
+await deleteExpiredSessions(pool, new Date());
 
 const app = createApp({
   serveClient: config.serveClient,
   clientDistPath,
   logRequests: config.nodeEnv !== 'test',
   checkReadiness: () => checkDatabaseReady(pool),
+  auth: createAuthRuntime({ pool, config }),
 });
 
 const server = app.listen(config.port, () => {

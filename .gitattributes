@@ -1,0 +1,2 @@
+# Keep migration checksums stable across Windows and Unix checkouts.
+*.sql text eol=lf

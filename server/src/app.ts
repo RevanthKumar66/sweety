@@ -1,8 +1,10 @@
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import express, { type Express } from 'express';
+import { createAuthRouter, type AuthRuntime } from './auth/routes.js';
 import { errorHandler, notFoundHandler } from './http/errors.js';
 import { requestLog } from './http/request-log.js';
+import { securityHeaders } from './http/security-headers.js';
 import { healthRouter } from './routes/health.js';
 import { createReadyRouter, type ReadinessChecker } from './routes/ready.js';
 
@@ -11,6 +13,7 @@ export interface CreateAppOptions {
   clientDistPath?: string;
   logRequests?: boolean;
   checkReadiness?: ReadinessChecker;
+  auth?: AuthRuntime;
 }
 
 export function createApp(options: CreateAppOptions = {}): Express {
@@ -19,6 +22,8 @@ export function createApp(options: CreateAppOptions = {}): Express {
   const clientDistPath = options.clientDistPath;
 
   app.disable('x-powered-by');
+  app.set('trust proxy', false);
+  app.use(securityHeaders);
   app.use(express.json({ limit: '32kb' }));
 
   if (options.logRequests) {
@@ -27,6 +32,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
 
   app.use('/api', healthRouter);
   app.use('/api', createReadyRouter(options.checkReadiness));
+  app.use('/api', createAuthRouter(options.auth));
 
   app.use('/api', notFoundHandler);
 

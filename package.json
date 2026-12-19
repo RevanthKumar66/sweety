@@ -26,6 +26,7 @@
     "db:test:up": "node scripts/db.mjs test-up",
     "db:test:down": "node scripts/db.mjs test-down",
     "db:migrate:test": "npm run db:migrate:test --workspace=server",
+    "db:seed": "npm run db:seed --workspace=server",
     "db:test": "npm run db:test:up && npm run db:migrate:test && npm run test --workspace=server"
   },
   "devDependencies": {
