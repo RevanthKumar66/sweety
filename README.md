@@ -2,15 +2,15 @@
 
 [![CI](https://github.com/RevanthKumar66/sweety/actions/workflows/ci.yml/badge.svg)](https://github.com/RevanthKumar66/sweety/actions/workflows/ci.yml)
 
-Sweety is a personal blood glucose tracking application. A patient records up to four daily readings and reviews daily, month-to-date, and previous-month summaries. Each patient can access only their own data.
+Personal blood glucose tracking for recording up to four daily readings and reviewing daily, month-to-date, and previous-month summaries. Each patient can access only their own data.
 
-The intended workflow is register, sign in, record a reading for a calendar date and time slot, then review history and reports. Authentication, reading management, and reporting are implemented as HTTP APIs. Product screens are not implemented yet. The current React client is an application shell that checks API process health.
+Authentication, reading management, and reporting are implemented as HTTP APIs. The React client is currently a health-check shell. Product screens are specified in the UI documentation and remain unimplemented.
+
+[Features](#features) · [Quick start](#quick-start) · [Architecture](#architecture) · [Development](#development-guide) · [API](#api-overview) · [Testing](#testing-and-continuous-integration) · [Documentation](#documentation)
 
 Sweety stores and summarizes measurements. It does not provide clinical interpretations, diagnoses, or treatment recommendations.
 
 ## Features
-
-Implemented now:
 
 - Registration, login, logout, and session restoration
 - Server-side sessions in PostgreSQL with an httpOnly cookie
@@ -24,22 +24,16 @@ Implemented now:
 - Highest, lowest, count, and half-up average to one decimal place
 - Empty reports with count `0` and null highest, lowest, and average
 
-Pending:
-
-- Product screens for authentication, daily recording, history, and reports
-- Frontend empty, loading, and error journeys
-- Optional charts and illustrations
-
 ## Quick start
 
 ### Prerequisites
 
 - Git
 - Node.js 22.24.0, as pinned in `.nvmrc`
-- npm 10, as provided with that Node.js release
-- Docker with Docker Compose, used only for Sweety's PostgreSQL services
+- npm 10
+- Docker with Docker Compose, used only for Sweety PostgreSQL services
 
-A host PostgreSQL installation is not required. Leave any unrelated database on port 5432 unchanged. Sweety binds its own databases to localhost ports 5433 and 5434.
+A host PostgreSQL installation is not required. Sweety binds its databases to localhost ports 5433 and 5434.
 
 ### Clone and install
 
@@ -49,21 +43,19 @@ cd sweety
 npm ci
 ```
 
-Create a local environment file from the example. The example contains placeholder local values only.
+### Environment setup
 
-```bash
-# PowerShell
+The example file contains placeholder local values only. Copying it is enough for the default local ports and credentials. Never commit `.env`.
+
+```powershell
 Copy-Item .env.example .env
 ```
 
 ```bash
-# Bash
 cp .env.example .env
 ```
 
-Copying `.env.example` is enough for the default local ports and credentials. Change values only when a local port is already occupied. Never commit `.env`.
-
-### Start the development database
+### Database startup and migrations
 
 ```bash
 npm run db:up
@@ -71,20 +63,18 @@ npm run db:health
 npm run db:migrate
 ```
 
-`npm run db:up` starts the persistent development database and waits until it is healthy. `npm run db:migrate` applies versioned SQL migrations. Application startup does not run migrations.
+`npm run db:up` starts the persistent development database and waits until it is healthy. Application startup does not run migrations.
 
 ### Optional demo seed
 
-The development seed creates one synthetic patient and sample readings. It does not reset the database, overwrite existing readings, or change an existing password.
+The seed requires `NODE_ENV=development` and `SWEETY_ALLOW_DEV_SEED=1`. It creates one synthetic patient and sample readings. It does not reset the database, overwrite existing readings, or change an existing password.
 
-```bash
-# PowerShell
+```powershell
 $env:SWEETY_ALLOW_DEV_SEED = "1"
 npm run db:seed
 ```
 
 ```bash
-# Bash
 SWEETY_ALLOW_DEV_SEED=1 npm run db:seed
 ```
 
@@ -93,9 +83,9 @@ Local demonstration credentials:
 - Email: `lina.demo@example.com`
 - Password: `demo-password-only`, unless `SWEETY_DEMO_PASSWORD` is set
 
-These credentials are for local demonstration only. The seed requires `NODE_ENV=development` and `SWEETY_ALLOW_DEV_SEED=1`. It refuses production, refuses the test database, and stops if `lina.demo@example.com` already belongs to an account that cannot be reused safely.
+The seed refuses production, refuses the test database, and stops if `lina.demo@example.com` already belongs to an account that cannot be reused safely.
 
-### Start the application
+### Development execution
 
 ```bash
 npm run dev
@@ -103,12 +93,10 @@ npm run dev
 
 This starts the API on port 3000 and the Vite client on port 5173. Open `http://localhost:5173`.
 
-Check the API:
-
 - `GET /api/health` reports that the API process is running
 - `GET /api/ready` reports whether the configured database and required schema are available
 
-The current client shell displays the health result. Product recording and report screens are not available yet. API behavior can be exercised with an HTTP client after authentication.
+The current client shell displays the health result. API behavior can be exercised with an HTTP client after authentication.
 
 ## Architecture
 
@@ -117,104 +105,181 @@ Sweety is a modular monolith: a React single-page application, one Express API, 
 ```mermaid
 flowchart TB
   Browser[Browser]
-  SPA[React SPA]
-  API[Express API]
-  Auth[Auth module]
-  Readings[Readings module]
-  Reports[Reports module]
-  Shared[Validation, sessions, CSRF, errors]
-  Pool[pg pool and parameterized SQL]
+  SPA[React health-check shell]
+  HTTP[Express HTTP layer]
+  Security[Security headers, sessions, CSRF]
+  Auth[Auth]
+  Readings[Readings]
+  Reports[Reports]
+  Pool[pg pool]
   DB[(PostgreSQL)]
 
   Browser --> SPA
-  SPA -->|"/api, cookie, CSRF on writes"| API
-  API --> Auth
-  API --> Readings
-  API --> Reports
-  API --> Shared
+  SPA -->|"/api"| HTTP
+  HTTP --> Security
+  Security --> Auth
+  Security --> Readings
+  Security --> Reports
   Auth --> Pool
   Readings --> Pool
   Reports --> Pool
-  Shared --> Pool
+  Security --> Pool
   Pool --> DB
+
+  classDef frontend fill:#D7EBE7,stroke:#176B63,color:#102824
+  classDef backend fill:#D9E6F5,stroke:#2F5D8C,color:#102033
+  classDef security fill:#E7E0F2,stroke:#5B4B8A,color:#241B3A
+  classDef database fill:#F4E7C8,stroke:#8A6A2F,color:#3A2C12
+
+  class Browser,SPA frontend
+  class HTTP,Auth,Readings,Reports,Pool backend
+  class Security security
+  class DB database
 ```
 
-The browser talks to one origin. In development, Vite proxies `/api` to Express. In production, Express serves the built frontend and the API from the same origin.
+The browser talks to one origin. In development, Vite proxies `/api` to Express. When `NODE_ENV=production`, Express serves the built frontend and the API from the same origin.
 
-| Component         | Responsibility                                                          |
-| ----------------- | ----------------------------------------------------------------------- |
-| React SPA         | Current shell checks API health. Product screens remain pending.        |
-| Auth module       | Register, login, logout, session lookup, CSRF, and password hashing     |
-| Readings module   | Create, list, retrieve, replace, and delete owned readings              |
-| Reports module    | Daily rows and inclusive range statistics for the authenticated patient |
-| Shared HTTP layer | Request validation, session checks, CSRF, error mapping, and logging    |
-| Database access   | Connection pool and parameterized SQL                                   |
+| Component       | Responsibility                                          |
+| --------------- | ------------------------------------------------------- |
+| React SPA       | Health-check shell; product screens are not implemented |
+| HTTP layer      | JSON parsing, request logging, error mapping            |
+| Security        | Headers, session lookup, CSRF, origin checks            |
+| Auth            | Register, login, logout, password hashing               |
+| Readings        | Owned reading create, list, retrieve, replace, delete   |
+| Reports         | Daily rows and inclusive range statistics               |
+| Database access | Connection pool and parameterized SQL                   |
 
-Local Docker Compose runs PostgreSQL independently of the Node.js processes. The API and client are not containerized.
+### Production serving
+
+```mermaid
+flowchart LR
+  Browser[Browser]
+  Express[Express]
+  Static[Built client]
+  API["/api modules"]
+  Pool[pg pool]
+  DB[(PostgreSQL)]
+
+  Browser -->|"same origin"| Express
+  Express --> Static
+  Express --> API
+  API --> Pool
+  Pool --> DB
+
+  classDef frontend fill:#D7EBE7,stroke:#176B63,color:#102824
+  classDef backend fill:#D9E6F5,stroke:#2F5D8C,color:#102033
+  classDef database fill:#F4E7C8,stroke:#8A6A2F,color:#3A2C12
+
+  class Browser,Static frontend
+  class Express,API,Pool backend
+  class DB database
+```
+
+Unknown `/api` routes return JSON errors. Client routes fall back to `index.html`.
 
 ## Engineering decisions
 
-These are the decisions that most affect correctness and local operation. Detailed records are in [docs/engineering-decisions.md](docs/engineering-decisions.md).
+Detailed records are in [docs/engineering-decisions.md](docs/engineering-decisions.md).
 
-| Decision                 | Problem                                                                | Approach                                                            | Trade-off                                                                  |
-| ------------------------ | ---------------------------------------------------------------------- | ------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| Modular monolith         | Extra services would add operational cost for a small patient workload | One repository, one Express process, auth/readings/reports modules  | Frontend and API release together                                          |
-| Parameterized SQL        | Schema rules and aggregates must stay explicit                         | `pg` with parameterized queries                                     | More hand-written SQL than an ORM                                          |
-| Database constraints     | Application checks alone can miss races                                | PostgreSQL enforces ownership, slots, glucose range, and uniqueness | Application and database checks overlap                                    |
-| Server-side sessions     | Logout, expiry, and revocation need server state                       | Session id and verifier hash in PostgreSQL, httpOnly cookie         | Session rows must be stored and expired                                    |
-| Same-origin delivery     | Separate frontend and API origins complicate cookie auth               | Vite proxy in development; Express serves both in production        | Local development uses two processes behind one browser origin             |
-| Calendar dates           | Timestamps and browser timezones can shift the day                     | Store and exchange `YYYY-MM-DD`; evaluate today in Asia/Kolkata     | Patients outside that timezone may see a different local day near midnight |
-| Offset pagination        | Historical lists can grow beyond one screen                            | Paginate `GET /api/readings`; keep reports unpaginated              | Concurrent inserts or deletes can shift rows between pages                 |
-| On-demand reports        | Stored aggregates can become stale after edits or deletes              | Calculate statistics from source readings at request time           | Each report request reads current rows                                     |
-| Daily report consistency | Daily statistics and listed readings must match                        | Load the date's owned readings once and calculate from that list    | Daily reports are limited to the four allowed slots                        |
-| Isolated databases       | Tests must not write development or personal data                      | Separate Compose services, URLs, credentials, and storage           | Local setup requires Docker Compose                                        |
+| Decision             | Problem                                        | Approach                                                     | Trade-off                                |
+| -------------------- | ---------------------------------------------- | ------------------------------------------------------------ | ---------------------------------------- |
+| Modular monolith     | Extra services add cost for a small workload   | One Express process with auth, readings, and reports modules | Frontend and API release together        |
+| Parameterized SQL    | Schema rules and aggregates must stay explicit | `pg` with parameterized queries                              | More hand-written SQL than an ORM        |
+| Database constraints | Application checks can miss races              | PostgreSQL enforces keys, slots, range, and uniqueness       | Application and database checks overlap  |
+| Server-side sessions | Logout and revocation need server state        | Session rows in PostgreSQL, httpOnly cookie                  | Session rows must be stored and expired  |
+| Same-origin delivery | Split origins complicate cookie auth           | Vite proxy in development; Express serves both in production | Development uses two Node processes      |
+| Calendar dates       | Timestamps can shift the civil day             | Store `YYYY-MM-DD`; evaluate today in Asia/Kolkata           | Other timezones may differ near midnight |
+| Offset pagination    | History can grow beyond one screen             | Paginate lists; keep reports unpaginated                     | Later requests can see shifted rows      |
+| On-demand reports    | Stored aggregates can go stale                 | Calculate from source readings at request time               | Each report reads current rows           |
+| Daily consistency    | Daily stats and listed readings must match     | Load that date's owned rows once                             | Daily reports stay within four slots     |
+| Isolated databases   | Tests must not write development data          | Separate Compose services, URLs, and storage                 | Local setup requires Docker Compose      |
 
 ## Technology stack
 
-- React, Vite, and TypeScript for the client
-- Node.js, Express, and TypeScript for the API
-- PostgreSQL 18.7 for persistence
-- `pg` with parameterized SQL
-- Zod for request validation
-- bcrypt for password hashing
-- Docker Compose for dedicated local PostgreSQL services
-- npm workspaces
-- Custom CSS
+Technology marks are local Simple Icons SVGs, used to identify the implemented tools. `bcrypt` and `pg` are listed as text because this set does not include suitable official icons for them.
+
+### Client
+
+| Mark                                                                                        | Technology | Role                                |
+| ------------------------------------------------------------------------------------------- | ---------- | ----------------------------------- |
+| <img src="docs/assets/logos/react.svg" width="28" height="28" alt="React logo" />           | React      | Client UI                           |
+| <img src="docs/assets/logos/typescript.svg" width="28" height="28" alt="TypeScript logo" /> | TypeScript | Client and API language             |
+| <img src="docs/assets/logos/vite.svg" width="28" height="28" alt="Vite logo" />             | Vite       | Client development server and build |
+
+### API and data
+
+| Mark                                                                                                                                                                                                                 | Technology      | Role                      |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | ------------------------- |
+| <img src="docs/assets/logos/nodejs.svg" width="28" height="28" alt="Node.js logo" />                                                                                                                                 | Node.js         | API runtime               |
+| <img src="docs/assets/logos/express.svg#gh-light-mode-only" width="28" height="28" alt="Express logo" /><img src="docs/assets/logos/express-dark.svg#gh-dark-mode-only" width="28" height="28" alt="Express logo" /> | Express         | HTTP API                  |
+| <img src="docs/assets/logos/zod.svg" width="28" height="28" alt="Zod logo" />                                                                                                                                        | Zod             | Request validation        |
+| <img src="docs/assets/logos/postgresql.svg" width="28" height="28" alt="PostgreSQL logo" />                                                                                                                          | PostgreSQL 18.7 | System of record          |
+| <img src="docs/assets/logos/docker.svg" width="28" height="28" alt="Docker logo" />                                                                                                                                  | Docker          | Local PostgreSQL services |
+|                                                                                                                                                                                                                      | bcrypt          | Password hashing          |
+|                                                                                                                                                                                                                      | pg              | Parameterized SQL access  |
+
+### Verification
+
+| Mark                                                                                                        | Technology            | Role                   |
+| ----------------------------------------------------------------------------------------------------------- | --------------------- | ---------------------- |
+| <img src="docs/assets/logos/vitest.svg" width="28" height="28" alt="Vitest logo" />                         | Vitest                | Unit and API tests     |
+| <img src="docs/assets/logos/testing-library.svg" width="28" height="28" alt="React Testing Library logo" /> | React Testing Library | Client component tests |
+| <img src="docs/assets/logos/eslint.svg" width="28" height="28" alt="ESLint logo" />                         | ESLint                | Linting                |
+| <img src="docs/assets/logos/prettier.svg" width="28" height="28" alt="Prettier logo" />                     | Prettier              | Formatting             |
+| <img src="docs/assets/logos/github-actions.svg" width="28" height="28" alt="GitHub Actions logo" />         | GitHub Actions        | Continuous integration |
 
 ## Development guide
 
-### Development mode
+### Local topology
 
-`npm run dev` runs `scripts/dev.mjs`, which starts two processes:
+```mermaid
+flowchart TB
+  Browser["Browser :5173"]
+  Vite[Vite dev server]
+  API["Express API :PORT"]
+  DevDB[("Dev PostgreSQL :5433")]
+  Tests[Vitest integration tests]
+  TestDB[("Test PostgreSQL :5434")]
 
-- the API through `tsx watch src/server.ts`
-- the Vite client on port 5173
+  Browser --> Vite
+  Vite -->|"proxy /api"| API
+  API -->|"DATABASE_URL"| DevDB
+  Tests -->|"TEST_DATABASE_URL"| TestDB
 
-Vite proxies `/api` to `http://127.0.0.1:$PORT`. Frontend changes use Vite HMR. Backend source changes restart the API watcher. Dockerized PostgreSQL stays independent. Restart the affected process after changing environment variables.
+  classDef frontend fill:#D7EBE7,stroke:#176B63,color:#102824
+  classDef backend fill:#D9E6F5,stroke:#2F5D8C,color:#102033
+  classDef database fill:#F4E7C8,stroke:#8A6A2F,color:#3A2C12
+  classDef infra fill:#E6E8EC,stroke:#4B5563,color:#1F2933
 
-The API loads the root `.env` file without overriding variables already present in the process environment. Vite reads `PORT` from the process environment first, then the root `.env` file, then `3000`.
-
-If port 3000 is already in use:
-
-```bash
-# PowerShell
-$env:PORT = "3010"
-npm run dev
+  class Browser,Vite frontend
+  class API backend
+  class DevDB,TestDB database
+  class Tests infra
 ```
 
-```bash
-# Bash
-PORT=3010 npm run dev
-```
+`npm run dev` runs `scripts/dev.mjs`, which starts the API through `tsx watch` and the Vite client. Frontend changes use HMR. Backend source changes restart the API watcher. Dockerized PostgreSQL stays independent.
 
-Vite still listens on 5173. `strictPort` is enabled, so Vite exits if 5173 is occupied.
+The API loads the root `.env` file without overriding variables already present in the process environment. Vite reads `PORT` from the process environment first, then the root `.env` file, then `3000`. Restart the affected process after changing environment variables.
 
-Separate workspace commands:
+### Separate frontend and backend execution
 
 ```bash
 npm run dev --workspace=server
 npm run dev --workspace=client
 ```
+
+If port 3000 is already in use:
+
+```powershell
+$env:PORT = "3010"
+npm run dev
+```
+
+```bash
+PORT=3010 npm run dev
+```
+
+Vite still listens on 5173 and exits if that port is occupied.
 
 ### Production-style local execution
 
@@ -223,9 +288,9 @@ npm run build
 npm start
 ```
 
-`npm run build` creates `client/dist` and `server/dist`. `npm start` runs `node dist/server.js`. Express serves the built client only when `NODE_ENV=production`. Unknown `/api` routes then return JSON errors. Source edits require a rebuild and restart.
+`npm run build` writes `client/dist` and `server/dist`. `npm start` runs `node dist/server.js`.
 
-A production-style local run is not a public deployment. Production configuration remains enforced:
+The copied local `.env` sets `NODE_ENV=development`. In that mode, `npm start` serves the API and does not serve the built client. Express serves the SPA only when `NODE_ENV=production`. A production-style run is not a public deployment, and production configuration remains enforced:
 
 - `NODE_ENV=production`
 - explicit `DATABASE_URL`
@@ -234,16 +299,12 @@ A production-style local run is not a public deployment. Production configuratio
 - `BCRYPT_COST` from 12 to 15
 - a unique `CSRF_SECRET` of at least 32 characters that is not a development or test placeholder
 
-Copied local `.env` values are not valid production credentials. Do not weaken these checks to make a local preview easier.
-
 ### Command reference
 
 | Purpose                                        | Command                              |
 | ---------------------------------------------- | ------------------------------------ |
 | Install from the lockfile                      | `npm ci`                             |
 | Start API and client                           | `npm run dev`                        |
-| Start API only                                 | `npm run dev --workspace=server`     |
-| Start client only                              | `npm run dev --workspace=client`     |
 | Start development database                     | `npm run db:up`                      |
 | Show Compose service status                    | `npm run db:health`                  |
 | Apply development migrations                   | `npm run db:migrate`                 |
@@ -253,19 +314,14 @@ Copied local `.env` values are not valid production credentials. Do not weaken t
 | Apply test migrations                          | `npm run db:migrate:test`            |
 | Stop test database                             | `npm run db:test:down`               |
 | Start test database, migrate, run server tests | `npm run db:test`                    |
-| Run server and client tests                    | `npm test`                           |
-| Run server tests only                          | `npm run test --workspace=server`    |
-| Run client tests only                          | `npm run test --workspace=client`    |
 | Lint                                           | `npm run lint`                       |
 | Check formatting                               | `npm run format:check`               |
 | Write formatting                               | `npm run format`                     |
-| Typecheck client and server                    | `npm run typecheck`                  |
-| Production builds                              | `npm run build`                      |
+| Typecheck                                      | `npm run typecheck`                  |
 | Full quality gate                              | `npm run check`                      |
-| Start built API                                | `npm start`                          |
 | Preview built client with Vite                 | `npm run preview --workspace=client` |
 
-`npm run db:down` and `npm run db:test:down` stop containers. They do not remove the development volume. Do not use `docker compose down -v` against the development service as a normal startup step.
+`npm run db:down` and `npm run db:test:down` stop containers and keep the development volume.
 
 ### Local ports
 
@@ -276,48 +332,48 @@ Copied local `.env` values are not valid production credentials. Do not weaken t
 | Development PostgreSQL | `127.0.0.1:5433` |
 | Test PostgreSQL        | `127.0.0.1:5434` |
 
-`GET /api/health` does not check the database. `GET /api/ready` succeeds only when the database is reachable, migration `001_create_sweety_schema` is recorded, and tables `users`, `glucose_readings`, and `sessions` exist. A running Vite server does not by itself mean the API or database is ready.
+`GET /api/health` does not check the database. `GET /api/ready` succeeds only when the database is reachable, migration `001_create_sweety_schema` is recorded, and tables `users`, `glucose_readings`, and `sessions` exist.
 
 ### Environment configuration
 
-| Variable                | Requirement                                                      | Default or notes                                                                                       |
-| ----------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `NODE_ENV`              | Optional locally                                                 | `development`, `test`, or `production`. Defaults to `development`.                                     |
-| `PORT`                  | Optional locally                                                 | API listen port. Defaults to `3000`.                                                                   |
-| `APP_TIMEZONE`          | Must be `Asia/Kolkata` when set                                  | Defaults to `Asia/Kolkata`.                                                                            |
-| `DATABASE_URL`          | Required to start the API and run development migrations or seed | No runtime default. Local example: `postgresql://sweety:local-dev-only@127.0.0.1:5433/sweety`          |
-| `TEST_DATABASE_URL`     | Required for tests and test migrations                           | Must not resolve to the development database.                                                          |
-| `APP_ORIGIN`            | Required in production                                           | Local default `http://localhost:5173`. Production requires HTTPS.                                      |
-| `SESSION_COOKIE_SECURE` | Must not be `false` in production                                | Local default `false`. Production forces `true`.                                                       |
-| `BCRYPT_COST`           | Optional                                                         | Defaults to `12`, or `4` when `NODE_ENV=test`. Development allows 10–15, tests 4–15, production 12–15. |
-| `CSRF_SECRET`           | Required in production                                           | Local and test placeholders exist only outside production. Minimum 32 characters.                      |
-| `SWEETY_DEV_DB_PORT`    | Optional Compose override                                        | Defaults to `5433`. Update `DATABASE_URL` to the same port.                                            |
-| `SWEETY_TEST_DB_PORT`   | Optional Compose override                                        | Defaults to `5434`. Update `TEST_DATABASE_URL` to the same port.                                       |
-| `SWEETY_ALLOW_DEV_SEED` | Required for seed                                                | Must be `1`.                                                                                           |
-| `SWEETY_DEMO_PASSWORD`  | Optional seed override                                           | Defaults to `demo-password-only`. Minimum 8 characters.                                                |
+| Variable                | Requirement                       | Default or notes                      |
+| ----------------------- | --------------------------------- | ------------------------------------- |
+| `NODE_ENV`              | Optional locally                  | Defaults to `development`             |
+| `PORT`                  | Optional locally                  | Defaults to `3000`                    |
+| `APP_TIMEZONE`          | Must be `Asia/Kolkata` when set   | Defaults to `Asia/Kolkata`            |
+| `DATABASE_URL`          | Required to start the API         | No runtime default                    |
+| `TEST_DATABASE_URL`     | Required for tests                | Must not match `DATABASE_URL`         |
+| `APP_ORIGIN`            | Required in production            | Local default `http://localhost:5173` |
+| `SESSION_COOKIE_SECURE` | Must not be `false` in production | Local default `false`                 |
+| `BCRYPT_COST`           | Optional                          | `12` locally, `4` in tests            |
+| `CSRF_SECRET`           | Required in production            | Minimum 32 characters                 |
+| `SWEETY_DEV_DB_PORT`    | Optional Compose override         | Defaults to `5433`                    |
+| `SWEETY_TEST_DB_PORT`   | Optional Compose override         | Defaults to `5434`                    |
+| `SWEETY_ALLOW_DEV_SEED` | Required for seed                 | Must be `1`                           |
+| `SWEETY_DEMO_PASSWORD`  | Optional seed override            | Defaults to `demo-password-only`      |
 
-Docker Compose interpolates `SWEETY_DEV_DB_PORT` and `SWEETY_TEST_DB_PORT` from the environment and the root `.env` file. The API does not use those port variables directly; it connects through `DATABASE_URL` or `TEST_DATABASE_URL`.
+If a Compose database port changes, update `DATABASE_URL` or `TEST_DATABASE_URL` to the same port. The API connects through those URLs.
 
 ### Troubleshooting
 
-**API port already in use.** The API logs `Port 3000 is already in use.` Set `PORT` to a free port such as `3010` and restart `npm run dev`. Vite proxies to the same `PORT` value.
+**API port already in use.** Set `PORT` to a free port and restart `npm run dev`. Vite proxies to the same `PORT` value.
 
-**Database unavailable.** Start the development database with `npm run db:up` and confirm `npm run db:health`. Check that `DATABASE_URL` matches the Compose host, port, user, and database name. `GET /api/ready` returns `503` when the database cannot be used.
+**Database unavailable.** Start the development database and confirm `DATABASE_URL`. `GET /api/ready` returns `503` when the database cannot be used.
 
-**Migrations not applied.** `GET /api/health` can succeed while `GET /api/ready` fails. Run `npm run db:migrate` for development or `npm run db:migrate:test` for tests.
+**Migrations not applied.** `GET /api/health` can succeed while `GET /api/ready` fails. Run `npm run db:migrate` or `npm run db:migrate:test`.
 
-**Frontend cannot reach the API.** Confirm the API is running on the port Vite is proxying to. Restart Vite after changing `PORT` in the environment or `.env`. Open the client at `http://localhost:5173` so `/api` stays on the same origin.
+**Frontend cannot reach the API.** Confirm the API port Vite is proxying to, then restart Vite after changing `PORT`.
 
-**Environment changes ignored.** Restart the API after editing `.env`. Existing process variables take precedence over `.env`. Restart Vite after changing `PORT`.
+**Environment changes ignored.** Existing process variables take precedence over `.env`. Restart the API after editing `.env`.
 
-**Formatting or line-ending failures.** Repository text files check out as LF through `.gitattributes`, including on Windows when `core.autocrlf` is true. Run `npm run format:check`. Do not change global Git configuration to work around a local checkout.
+**Formatting or line-ending failures.** Repository text files check out as LF through `.gitattributes`. Run `npm run format:check`.
 
 ## Database design
 
 ```mermaid
 erDiagram
-  users ||--o{ glucose_readings : owns
-  users ||--o{ sessions : owns
+  users ||--o{ glucose_readings : user_id
+  users ||--o{ sessions : user_id
 
   users {
     bigint id PK
@@ -348,21 +404,23 @@ erDiagram
   }
 ```
 
-Important constraints:
+Foreign keys keep readings and sessions attached to an existing user and cascade on user delete. Authorization is separate: every reading and report query also filters by the authenticated session user id. Missing and foreign reading ids both return not found.
 
-- `users.email` is unique and stored trimmed and lowercased
-- `glucose_readings.glucose_mg_dl` is an integer from 40 to 600
-- `glucose_readings.time_slot` is one of `morning_fasting`, `after_breakfast`, `after_lunch`, or `after_dinner`
-- `(user_id, reading_date, time_slot)` is unique
-- `sessions` stores a hashed verifier, CSRF token, and `expires_at`
+| Constraint                           | Rule                                    |
+| ------------------------------------ | --------------------------------------- |
+| `users.email`                        | Unique, trimmed, and lowercased         |
+| `glucose_mg_dl`                      | Integer from 40 to 600                  |
+| `time_slot`                          | One of the four allowed storage keys    |
+| `(user_id, reading_date, time_slot)` | Unique                                  |
+| `sessions`                           | Hashed verifier, CSRF token, and expiry |
 
-Four allowed slots plus composite uniqueness guarantee at most four readings per user per day. A separate daily counter is unnecessary while that uniqueness holds.
+Four allowed slots plus composite uniqueness guarantee at most four readings per user per day.
 
-Migrations also create `schema_migrations`, which records applied migration ids and checksums. That table is operational metadata.
+`GET /api/readings` counts and lists inside one `REPEATABLE READ READ ONLY` transaction, so `items`, `totalItems`, and `totalPages` share one snapshot. Offset pagination can still shift across later requests if readings change between calls.
 
-The development database uses the named volume `sweety_postgres_dev_data` on port 5433. The test database uses disposable storage on port 5434. Tests require `TEST_DATABASE_URL`, verify the connected database identity, and refuse to run if the test target matches `DATABASE_URL`. Test cleanup never uses the development database.
+Migrations also create `schema_migrations` for applied ids and checksums.
 
-If host `psql` is unavailable:
+The development database uses volume `sweety_postgres_dev_data` on port 5433. The test database uses disposable storage on port 5434. Tests require `TEST_DATABASE_URL`, verify the connected identity, and refuse to run against the development database.
 
 ```bash
 docker compose exec sweety-postgres psql -U sweety -d sweety
@@ -373,7 +431,7 @@ docker compose exec sweety-postgres-test psql -U sweety_test -d sweety_test
 
 Base path: `/api`. Authenticated requests send the session cookie. `POST`, `PUT`, and `DELETE` send `X-CSRF-Token`. Register and login use the anonymous CSRF token from `GET /api/auth/csrf`. State-changing requests also require an exact `Origin` or `Referer` match with `APP_ORIGIN`.
 
-Detailed payloads and errors are in [docs/api-contract.md](docs/api-contract.md).
+Details are in [docs/api-contract.md](docs/api-contract.md).
 
 ### Authentication
 
@@ -395,7 +453,7 @@ Detailed payloads and errors are in [docs/api-contract.md](docs/api-contract.md)
 | `PUT`    | `/api/readings/:id` | Session and CSRF |
 | `DELETE` | `/api/readings/:id` | Session and CSRF |
 
-List queries accept `page`, `pageSize`, `from`, `to`, and `timeSlot`. Missing and foreign reading ids both return not found.
+List queries accept `page`, `pageSize`, `from`, `to`, and `timeSlot`. Default page size is 20; maximum is 50.
 
 ### Reports
 
@@ -405,7 +463,7 @@ List queries accept `page`, `pageSize`, `from`, `to`, and `timeSlot`. Missing an
 | `GET`  | `/api/reports/month-to-date` | Session |
 | `GET`  | `/api/reports/monthly`       | Session |
 
-Each report requires a `date` query value. Daily covers that date. Month-to-date covers the first day of the month through the selected date. Monthly covers the complete previous calendar month.
+Each report requires `date`. Daily covers that date and includes `items`. Month-to-date covers the first day of the month through the selected date. Monthly covers the complete previous calendar month.
 
 ```json
 {
@@ -418,7 +476,12 @@ Each report requires a `date` query value. Daily covers that date. Month-to-date
 }
 ```
 
-`count`, `highest`, and `lowest` are JSON numbers. `average` is a one-decimal numeric string. Empty reports use `count` `0` and null `highest`, `lowest`, and `average`.
+Response types:
+
+- `count`, `highest`, and `lowest` are JSON numbers
+- `average` is a one-decimal numeric string such as `"121.4"`
+- empty reports use `count` `0` and null `highest`, `lowest`, and `average`
+- identifiers and dates remain strings
 
 ### Health and readiness
 
@@ -429,23 +492,19 @@ Each report requires a `date` query value. Daily covers that date. Month-to-date
 
 ## Testing and continuous integration
 
-Server tests use Vitest and Supertest against PostgreSQL. Client tests use Vitest and React Testing Library. Database tests use the isolated test database only.
+Server tests use Vitest and Supertest against PostgreSQL. Client tests use Vitest and React Testing Library.
 
-Coverage includes:
+| Area           | Coverage                                        |
+| -------------- | ----------------------------------------------- |
+| Validation     | Request shapes, dates, slots, glucose range     |
+| Authentication | Registration, login, sessions, CSRF, throttling |
+| Ownership      | Cross-user reading and report isolation         |
+| Persistence    | Constraints, migrations, concurrent writes      |
+| Lists          | Pagination, filters, snapshot-consistent totals |
+| Reports        | Ranges, rounding, empty results, freshness      |
+| Failures       | Database unavailability and safe error mapping  |
 
-- Request validation
-- Authentication and sessions
-- CSRF
-- Ownership isolation
-- Database constraints
-- Concurrent writes
-- Pagination and filters
-- Report ranges and calendar boundaries
-- Statistical rounding
-- Report freshness after reading changes
-- Database failure handling
-
-Start the test database, apply migrations, then run the suite:
+### Testing
 
 ```bash
 npm run db:test:up
@@ -453,26 +512,45 @@ npm run db:migrate:test
 npm test
 ```
 
-Focused examples:
-
 ```bash
 npm run test --workspace=server -- tests/reports/ranges.test.ts
 npm run test --workspace=client
-```
-
-The complete local quality gate is:
-
-```bash
 npm run check
 ```
 
-`npm run check` runs lint, formatting verification, type checking, tests, and production builds. After the reporting merge, that suite contained 156 server tests and 1 client test. Those counts describe the current repository; they are not a permanent guarantee.
+After the reporting merge, the suite contained 156 server tests and 1 client test. Those counts describe the current repository.
 
-GitHub Actions runs the `CI` workflow on pushes and pull requests targeting `main`. The workflow installs dependencies with `npm ci`, then runs lint, formatting verification, type checking, test-database migrations, tests, and production builds against an isolated PostgreSQL 18.7 service.
+### CI stages
 
-These checks do not constitute full accessibility certification, penetration testing, or production load testing.
+```mermaid
+flowchart LR
+  Checkout[Checkout]
+  Setup[Node.js and PostgreSQL]
+  Install[npm ci]
+  Quality[Lint, format, typecheck]
+  Migrate[Test migrations]
+  Test[Tests]
+  Build[Build]
 
-Local report-query measurements, when recorded, belong in [docs/architecture.md](docs/architecture.md). Database execution time is not HTTP response latency, and a local synthetic dataset does not guarantee production performance.
+  Checkout --> Setup --> Install --> Quality --> Migrate --> Test --> Build
+
+  classDef infra fill:#E6E8EC,stroke:#4B5563,color:#1F2933
+  classDef backend fill:#D9E6F5,stroke:#2F5D8C,color:#102033
+  class Checkout,Setup infra
+  class Install,Quality,Migrate,Test,Build backend
+```
+
+| Stage        | Workflow step                                  |
+| ------------ | ---------------------------------------------- |
+| Checkout     | `actions/checkout`                             |
+| Runtime      | Node.js from `.nvmrc`; PostgreSQL 18.7 service |
+| Install      | `npm ci`                                       |
+| Code quality | `lint`, `format:check`, `typecheck`            |
+| Database     | `npm run db:migrate:test`                      |
+| Tests        | `npm test`                                     |
+| Build        | `npm run build`                                |
+
+These checks are not accessibility certification, penetration testing, or production load testing.
 
 ## Repository structure
 
@@ -480,13 +558,11 @@ Local report-query measurements, when recorded, belong in [docs/architecture.md]
 client/                 React application and Vite configuration
 server/                 Express API, SQL migrations, seed, and tests
 docs/                   Product and engineering documentation
+docs/assets/logos/      Local technology marks for this README
 scripts/                Development launcher and Compose helpers
 .github/workflows/      GitHub Actions CI workflow
 compose.yaml            Local PostgreSQL services
 .env.example            Non-secret configuration template
-.gitattributes          LF checkout policy
-.nvmrc                  Pinned Node.js version
-package.json            Workspace scripts
 README.md               Setup and repository overview
 ```
 
@@ -501,34 +577,12 @@ README.md               Setup and repository overview
 
 ## Notes
 
-Assumptions and current limitations:
-
 - Application timezone is Asia/Kolkata.
 - Calendar dates before year 0100 are rejected by the current date validator.
 - There is no password recovery or email verification.
-- Login and registration throttling is in-process, resets on restart, and is not shared across instances.
-- Historical lists use offset pagination, which can shift rows if data changes between requests.
+- Login and registration throttling is in-process and resets on restart.
 - Concurrent edits of the same reading use last-write-wins.
-- Reports are calculated on demand from source readings.
-- Separate report requests may observe different committed states.
-- Product screens and manual usability verification remain pending.
+- Reports are calculated on demand; separate requests may observe different committed states.
+- Product screens remain unimplemented.
 
-Future work follows the product, not extra infrastructure by default:
-
-- Implement the authenticated frontend journeys in the UI specification
-- Add real application screenshots after those screens exist
-- Review query plans if measured load requires it
-- Consider a shared rate-limit store only if more than one API instance is needed
-
-Charts remain optional.
-
-### Screenshots
-
-Screenshots will be added after the product screens are implemented. Planned captures:
-
-- Overview and daily recording
-- Reading history
-- Reports
-- Mobile layout
-
-Those images should come from the running application with fictional demo readings. Placeholder image files are omitted until real captures exist.
+Next product work is the authenticated frontend in the UI specification. Query-plan review or a shared rate-limit store should wait for measured need. Charts remain optional.
