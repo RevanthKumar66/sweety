@@ -4,6 +4,9 @@ node_modules/
 # Build and test output
 dist/
 coverage/
+test-results/
+playwright-report/
+blob-report/
 
 # Environment files with secrets
 .env

@@ -279,7 +279,7 @@ When cards stack vertically, each card keeps its natural content height.
 
 Sign in and Create account use the same authentication layout. The Sweety logo and wordmark are centered in the card, and the page title is centered. Field labels, input values, and validation messages remain left aligned.
 
-The authentication background follows the owner-approved sign-in design. It uses a medium-intensity gradient from eucalyptus at the upper left through a cool mineral neutral to mineral blue at the lower right, with only a restrained warm accent. Original decorative SVG artwork uses the droplet outline from the Sweety logo, at most two coordinated flowing curves with a consistent subtle line weight, and data-point markers placed on those curves. These curves are decorative branding and do not represent clinical data or axes.
+The authentication background uses the approved sign-in design. It uses a medium-intensity gradient from eucalyptus at the upper left through a cool mineral neutral to mineral blue at the lower right, with only a restrained warm accent. Original decorative SVG artwork uses the droplet outline from the Sweety logo, at most two coordinated flowing curves with a consistent subtle line weight, and data-point markers placed on those curves. These curves are decorative branding and do not represent clinical data or axes.
 
 Desktop artwork shows one large, partially cropped droplet motif at the upper left and two flowing curves in the center-right area, to the right of the authentication card. Tablet artwork uses a smaller droplet and one curve. Mobile artwork uses one partially cropped droplet at the upper left and one subtle curve near the lower right, below the card. A restrained neutral gradient surrounds the authentication card, which has subtle neutral elevation. Authentication pages reserve space for a scrollbar only when their content scrolls.
 
@@ -723,7 +723,7 @@ On screens narrower than 768px, page content leaves room below the fixed bottom 
 
 ## 19. Responsive and accessibility refinements
 
-Account for safe areas, bottom-navigation padding, on-screen keyboards, short viewports, dialog scrolling, landscape, tablet orientations, zoom, enlarged text, and long names. Do not lock orientation. Keep Save and Cancel reachable. Prefer fluid widths.
+Account for safe areas, bottom-navigation padding, on-screen keyboards, short viewports, dialog scrolling, landscape, tablet orientations, zoom, enlarged text, and long names. When enlarged text or high zoom leaves too little room beside a time-slot label, the glucose value moves below the label. Do not lock orientation. Keep Save and Cancel reachable. Prefer fluid widths.
 
 Pagination controls have accessible names such as `Previous page` and `Page 2`. The current page is announced. Loading and empty states use polite live regions. Failed submit moves focus to the first invalid field or the form error. Dialogs restore focus to the trigger. Escape closes cancelable dialogs. Icon-only buttons have accessible names.
 

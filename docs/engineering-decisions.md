@@ -6,29 +6,29 @@ Product requirements live in `docs/requirements.md`. Runtime design lives in `do
 
 ## Technology classification
 
-| Technology                    | Status           | Notes                                                                                   |
-| ----------------------------- | ---------------- | --------------------------------------------------------------------------------------- |
-| React                         | Required         | User interface                                                                          |
-| Node.js                       | Required         | Server runtime                                                                          |
-| Express                       | Required         | HTTP API                                                                                |
-| PostgreSQL                    | Required         | System of record                                                                        |
-| bcrypt                        | Required         | Password hashing                                                                        |
-| TypeScript                    | Accepted         | Used by the client and API foundation                                                   |
-| Vite                          | Accepted         | Minimal React toolchain                                                                 |
-| `pg` parameterized SQL        | Accepted         | Three-table schema; explicit constraints and aggregation                                |
-| Zod                           | Accepted         | Authoritative request validation                                                        |
-| Server sessions in PostgreSQL | Accepted         | Logout, expiry, and revocation                                                          |
-| httpOnly session cookie       | Accepted         | Same-origin SPA                                                                         |
-| JWT                           | Rejected for now | Revocation and XSS trade-offs are worse for this app                                    |
-| Prisma                        | Rejected for now | ORM is unnecessary for the current schema                                               |
-| Tailwind CSS                  | Deferred         | No current requirement                                                                  |
-| TanStack Query                | Deferred         | Local React state is enough                                                             |
-| React Hook Form               | Deferred         | Native forms are enough                                                                 |
-| Testing libraries             | Accepted         | Vitest, Supertest, and React Testing Library for foundation checks; Playwright deferred |
-| Charting libraries            | Deferred         | Charts are optional                                                                     |
-| Docker Compose                | Accepted         | Dedicated local PostgreSQL 18.7 services only                                           |
-| Redis                         | Deferred         | No current requirement                                                                  |
-| BullMQ                        | Deferred         | No current requirement                                                                  |
+| Technology                    | Status           | Notes                                                                                 |
+| ----------------------------- | ---------------- | ------------------------------------------------------------------------------------- |
+| React                         | Required         | User interface                                                                        |
+| Node.js                       | Required         | Server runtime                                                                        |
+| Express                       | Required         | HTTP API                                                                              |
+| PostgreSQL                    | Required         | System of record                                                                      |
+| bcrypt                        | Required         | Password hashing                                                                      |
+| TypeScript                    | Accepted         | Used by the client and API foundation                                                 |
+| Vite                          | Accepted         | Minimal React toolchain                                                               |
+| `pg` parameterized SQL        | Accepted         | Three-table schema; explicit constraints and aggregation                              |
+| Zod                           | Accepted         | Authoritative request validation                                                      |
+| Server sessions in PostgreSQL | Accepted         | Logout, expiry, and revocation                                                        |
+| httpOnly session cookie       | Accepted         | Same-origin SPA                                                                       |
+| JWT                           | Rejected for now | Revocation and XSS trade-offs are worse for this app                                  |
+| Prisma                        | Rejected for now | ORM is unnecessary for the current schema                                             |
+| Tailwind CSS                  | Deferred         | No current requirement                                                                |
+| TanStack Query                | Deferred         | Local React state is enough                                                           |
+| React Hook Form               | Deferred         | Native forms are enough                                                               |
+| Testing libraries             | Accepted         | Vitest, Supertest, and React Testing Library; Playwright for browser end-to-end tests |
+| Charting libraries            | Deferred         | Charts are optional                                                                   |
+| Docker Compose                | Accepted         | Dedicated local PostgreSQL 18.7 services only                                         |
+| Redis                         | Deferred         | No current requirement                                                                |
+| BullMQ                        | Deferred         | No current requirement                                                                |
 
 TypeScript, Vite, Vitest, the React/Express foundation, PostgreSQL persistence, Zod validation, cookie sessions, reading APIs, and report APIs are in place. The React client implements authentication, the daily overview, reading management, and reports.
 
@@ -177,7 +177,7 @@ Month-to-date uses the first day of the selected month through the selected date
 
 Standard development startup uses the persistent development database from `.env`, even if a previous verification command left test connection settings in the shell. Development refuses a database target that belongs to the test database. Isolated browser verification is started separately with `npm run dev:isolated` and uses only the test database on frontend port 5174 and API port 3011. Existing development accounts are used through `http://localhost:5173/login`.
 
-**Authentication failure during SWEETY-09R4:** Sign-in with an existing development account returned `401 INVALID_CREDENTIALS` and “Invalid email or password.” The account remained in the development database `sweety` on port 5433, with its original bcrypt hash and readings. The failed checks reached the isolated test database `sweety_test` on port 5434, where that account does not exist. An unknown email and an incorrect password return the same response, so the message did not identify the database mismatch. Isolated verification used frontend port 5174 and API port 3011. Environment variables inherited by a process can override values loaded from `.env`, which allowed a development process to receive the test database target. Request logs do not record the submitted email, so the individual failed browser request cannot be tied to an email from logs alone. The owner later manually confirmed that login with the existing account succeeds.
+**Development and isolated database mismatch:** Sign-in with an existing development account returned `401 INVALID_CREDENTIALS` and “Invalid email or password.” The account remained in the development database `sweety` on port 5433, with its original bcrypt hash and readings. The failed checks reached the isolated test database `sweety_test` on port 5434, where that account does not exist. An unknown email and an incorrect password return the same response, so the message did not identify the database mismatch. Isolated verification used frontend port 5174 and API port 3011. Environment variables inherited by a process can override values loaded from `.env`, which allowed a development process to receive the test database target. Request logs do not record the submitted email, so the individual failed browser request cannot be tied to an email from logs alone.
 
 **Corrective measures:** `npm run dev` copies the development settings from `.env` into its child processes and forces the development database, API port 3010, and development origin. The development API and development migrations refuse the test database. Development also refuses API port 3011 and origin `http://localhost:5174`. `npm run dev:isolated` uses the test database, API port 3011, frontend port 5174, and origin `http://localhost:5174`. Startup logs identify the runtime mode, port, configured database, connected database, connected user, and origin, without credentials. The development Vite server proxies `/api` to port 3010, and the isolated Vite server proxies `/api` to port 3011.
 
@@ -367,8 +367,8 @@ Standard development startup uses the persistent development database from `.env
 
 ## Remaining implementation choices
 
-1. Whether Playwright smoke tests are added to CI.
-2. Monthly and daily report charts are implemented with inline SVG from report readings. No charting library was added.
+1. Monthly and daily report charts are implemented with inline SVG from report readings. No charting library was added.
+2. Browser end-to-end tests use Playwright and run in CI against the isolated test database.
 
 ### DEC-21 — Serialize password changes and login on the user row
 
@@ -386,7 +386,7 @@ Standard development startup uses the persistent development database from `.env
 
 **Decision:** Month-to-date and previous-month responses add `items`, containing all owned readings in the range. The items and statistics are read in one repeatable-read transaction. Existing statistic fields are unchanged. A month contains at most 124 readings.
 
-**Verification:** Range report tests check the returned items and inclusive boundaries. 3. Browser smoke tests remain optional.
+**Verification:** Range report tests check the returned items and inclusive boundaries.
 
 ### DEC-16 — Offset pagination for historical readings
 

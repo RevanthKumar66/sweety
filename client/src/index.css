@@ -2206,7 +2206,7 @@ dialog[open] {
   }
 }
 
-/* SWEETY-09R2 composition */
+/* Header composition */
 
 .header-inner {
   display: grid;
@@ -2942,7 +2942,7 @@ dialog[open] {
   }
 }
 
-/* SWEETY-09R3: density, dialogs, scroll surfaces, contextual color */
+/* Density, dialogs, scroll surfaces, contextual color */
 
 .profile-popover {
   box-shadow: var(--shadow-popover);
@@ -3558,7 +3558,7 @@ dialog {
   }
 }
 
-/* Final owner verification: responsive reports, completed slots, authentication */
+/* Responsive reports, completed slots, authentication */
 
 .daily-details-card .slot-list {
   container-type: inline-size;
@@ -3657,5 +3657,89 @@ dialog {
   .auth-page {
     align-items: flex-start;
     padding-block: var(--space-4);
+  }
+}
+
+/* Enlarged text and high browser zoom reduce the space available in rem units.
+   Stack the value below the slot label so labels and values stay readable. */
+.today-section .slot-list,
+.mobile-date-group ul {
+  container-type: inline-size;
+}
+
+@container (max-width: 15rem) {
+  .today-section .slot-row {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'icon label action'
+      'icon value action';
+    row-gap: 2px;
+  }
+
+  .today-section .slot-row-value {
+    text-align: left;
+  }
+
+  .mobile-reading-main {
+    grid-template-columns: 20px minmax(0, 1fr) 44px;
+    grid-template-areas:
+      'icon slot actions'
+      'icon value actions';
+    row-gap: 2px;
+  }
+
+  .mobile-reading-icon {
+    grid-area: icon;
+  }
+
+  .mobile-reading-slot {
+    grid-area: slot;
+    overflow-wrap: normal;
+  }
+
+  .mobile-reading-value {
+    grid-area: value;
+  }
+
+  .reading-actions-menu {
+    grid-area: actions;
+  }
+}
+
+@container (max-width: 11rem) {
+  .summary-secondary > div {
+    flex-wrap: wrap;
+  }
+
+  .summary-metrics dd {
+    white-space: normal;
+  }
+
+  /* The unit follows the value after a non-breaking space, so place it on
+     its own line when the average cannot fit on one line. */
+  .summary-average .unit {
+    display: block;
+  }
+}
+
+@media (max-width: 12rem) {
+  .header-inner .wordmark {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .mobile-nav .nav-link span {
+    font-size: 0.5625rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: center;
+  }
+
+  .mobile-nav .nav-link {
+    white-space: normal;
   }
 }
