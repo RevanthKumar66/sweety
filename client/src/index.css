@@ -3714,6 +3714,12 @@ dialog {
   .summary-metrics dd {
     white-space: normal;
   }
+
+  /* The unit follows the value after a non-breaking space, so place it on
+     its own line when the average cannot fit on one line. */
+  .summary-average .unit {
+    display: block;
+  }
 }
 
 @media (max-width: 12rem) {
