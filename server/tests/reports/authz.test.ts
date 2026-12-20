@@ -68,5 +68,10 @@ describe('report authentication and ownership', () => {
       average: '110.0',
     });
     expect(foreignMonth.body.count).toBe(0);
+    expect(foreignMonth.body.items).toEqual([]);
+    const monthToDate = await asha.agent.get('/api/reports/month-to-date?date=2026-03-20');
+    expect(monthToDate.body.items.map((item: { glucoseMgDl: number }) => item.glucoseMgDl)).toEqual(
+      [110],
+    );
   });
 });
