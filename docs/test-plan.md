@@ -253,5 +253,5 @@ Testing is complete only when:
 2. Cross-user and unauthenticated cases fail closed.
 3. Report tests cover inclusive bounds, month-to-date, previous month, January rollover, and February in leap and non-leap years.
 4. Empty and single-reading reports match the documented contract.
-5. At least one browser or recorded manual pass covers register, login, reading entry, reports, and logout.
+5. Browser end-to-end tests cover registration, sign-in, reading entry, editing, deletion, reports, filters, pagination, protected routes, sign-out, password change, user isolation, completed days, and mobile navigation and action menus. Run them with `npm run test:e2e` against the isolated test database.
 6. Failures are fixed or recorded. Results are never invented.

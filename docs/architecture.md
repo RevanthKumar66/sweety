@@ -77,7 +77,7 @@ Dependency direction: UI → HTTP API → domain modules → database. Domain mo
 | React local state + auth context                 | Current UI state                           | Sufficient for this app                  | None                                | Adopt                                          |
 | TanStack Query, Redux, React Hook Form, Tailwind | Convenience                                | Not required                             | Extra dependencies                  | Defer                                          |
 | Vitest or Node test runner + Supertest           | Unit and API tests                         | Required risk coverage needs some runner | Dev dependency                      | Choose at implementation; either is acceptable |
-| Playwright                                       | Browser smoke checks                       | Manual checks possible                   | Heavier CI cost                     | Optional smoke suite                           |
+| Playwright                                       | Browser end-to-end checks                  | Manual checks possible                   | Heavier CI cost                     | Adopt for end-to-end journeys                  |
 | Docker Compose                                   | Reproducible local PostgreSQL              | A host install can also work             | Local containers only               | Adopt for local database services              |
 | Redis, charts                                    | Cache, graphs                              | Not required now                         | Extra infrastructure                | Defer                                          |
 
@@ -359,7 +359,7 @@ Add infrastructure only for a measured bottleneck.
 | Failures         | Keep entered values; show API messages; allow retry                                      |
 | Session loss     | `401` returns the user to login                                                          |
 
-No global state library is required. Visual design belongs to the UI/UX phase.
+No global state library is required. Visual design is specified in `docs/ui-ux-spec.md`.
 
 ## Repository and operations
 
@@ -379,7 +379,7 @@ Isolated verification uses `npm run dev:isolated`: frontend port 5174, API port 
 
 The API prints its runtime mode, port, configured database target, connected database name, connected user, and origin at startup. Credentials are omitted. A development or production API refuses to start if its database target is the isolated test database. Development also refuses port 3011 and origin `http://localhost:5174`. Isolated verification refuses to start unless it uses the test database, port 3011, and origin `http://localhost:5174`. Development migrations apply the same database-target check. `APP_TIMEZONE` must be `Asia/Kolkata`. The process health endpoint `GET /api/health` reports only that the API process is running. `GET /api/ready` reports database readiness only when the required migration is recorded and the required tables exist. It does not run migrations. Request logs record method, path, status, and duration. Query strings are omitted.
 
-Local development uses Docker Compose services `sweety-postgres` on `127.0.0.1:5433` and `sweety-postgres-test` on `127.0.0.1:5434`, both on PostgreSQL 18.7. The development service keeps a named volume. The test service uses disposable storage. An unrelated host or container PostgreSQL instance on port 5432 is not used.
+Local development uses Docker Compose services `sweety-postgres-dev` on `127.0.0.1:5433` and `sweety-postgres-test` on `127.0.0.1:5434`, both on PostgreSQL 18.7. The development service keeps a named volume. The test service uses disposable storage. An unrelated host or container PostgreSQL instance on port 5432 is not used.
 
 The API uses one `pg` pool with a maximum of 10 connections, a 5 second connection timeout, and a 10 second idle timeout. Checked-out clients are released in `finally` blocks. Transactions use one checked-out connection. Pool shutdown runs after HTTP shutdown.
 
