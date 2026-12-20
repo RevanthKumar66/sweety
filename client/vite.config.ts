@@ -1,18 +1,33 @@
-import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { defineConfig, loadEnv } from 'vite';
+import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
-const repoRoot = resolve(fileURLToPath(new URL('.', import.meta.url)), '..');
+export const DEVELOPMENT_API_PORT = '3010';
+export const ISOLATED_API_PORT = '3011';
 
-export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, repoRoot, '');
-  const apiPort = process.env.PORT || env.PORT || '3000';
+export function resolveProxyPort(env: NodeJS.ProcessEnv = process.env): string {
+  const mode = env.SWEETY_RUNTIME_MODE?.trim();
+  if (mode === 'isolated') {
+    return ISOLATED_API_PORT;
+  }
+  if (mode !== undefined && mode !== '' && mode !== 'development') {
+    throw new Error('SWEETY_RUNTIME_MODE must be development or isolated.');
+  }
+  return DEVELOPMENT_API_PORT;
+}
+
+export default defineConfig(() => {
+  const isolated = process.env.SWEETY_RUNTIME_MODE?.trim() === 'isolated';
+  const apiPort = resolveProxyPort();
+  const frontendPort = isolated ? 5174 : 5173;
+
+  console.info(
+    `Sweety Vite runtime: mode=${isolated ? 'isolated-verification' : 'development'} frontend=http://localhost:${frontendPort} proxy=http://127.0.0.1:${apiPort}`,
+  );
 
   return {
     plugins: [react()],
     server: {
-      port: 5173,
+      port: frontendPort,
       strictPort: true,
       proxy: {
         '/api': {

@@ -24,7 +24,7 @@ describe('month-to-date and monthly report ranges', () => {
 
     const midMonth = await patient.agent.get('/api/reports/month-to-date?date=2026-03-15');
     expect(midMonth.status).toBe(200);
-    expect(midMonth.body).toEqual({
+    expect(midMonth.body).toMatchObject({
       from: '2026-03-01',
       to: '2026-03-15',
       count: 2,
@@ -32,9 +32,21 @@ describe('month-to-date and monthly report ranges', () => {
       lowest: 100,
       average: '120.0',
     });
+    expect(
+      midMonth.body.items.map(
+        (item: { readingDate: string; timeSlot: string; glucoseMgDl: number }) => [
+          item.readingDate,
+          item.timeSlot,
+          item.glucoseMgDl,
+        ],
+      ),
+    ).toEqual([
+      ['2026-03-01', 'morning_fasting', 100],
+      ['2026-03-15', 'after_lunch', 140],
+    ]);
 
     const firstDay = await patient.agent.get('/api/reports/month-to-date?date=2026-03-01');
-    expect(firstDay.body).toEqual({
+    expect(firstDay.body).toMatchObject({
       from: '2026-03-01',
       to: '2026-03-01',
       count: 1,
@@ -42,6 +54,7 @@ describe('month-to-date and monthly report ranges', () => {
       lowest: 100,
       average: '100.0',
     });
+    expect(firstDay.body.items).toHaveLength(1);
   });
 
   it('uses a historical selected date rather than the current clock date', async () => {
@@ -75,7 +88,7 @@ describe('month-to-date and monthly report ranges', () => {
     await insertReadingFixture(pool, patient.userId, '2024-02-29', 'morning_fasting', 130);
 
     const february = await patient.agent.get('/api/reports/monthly?date=2026-03-01');
-    expect(february.body).toEqual({
+    expect(february.body).toMatchObject({
       from: '2026-02-01',
       to: '2026-02-28',
       count: 2,
@@ -83,9 +96,18 @@ describe('month-to-date and monthly report ranges', () => {
       lowest: 100,
       average: '120.0',
     });
+    expect(
+      february.body.items.map((item: { readingDate: string; glucoseMgDl: number }) => [
+        item.readingDate,
+        item.glucoseMgDl,
+      ]),
+    ).toEqual([
+      ['2026-02-01', 100],
+      ['2026-02-28', 140],
+    ]);
 
     const january = await patient.agent.get('/api/reports/monthly?date=2026-01-15');
-    expect(january.body).toEqual({
+    expect(january.body).toMatchObject({
       from: '2025-12-01',
       to: '2025-12-31',
       count: 2,
@@ -93,6 +115,7 @@ describe('month-to-date and monthly report ranges', () => {
       lowest: 111,
       average: '116.0',
     });
+    expect(january.body.items).toHaveLength(2);
 
     const leapContext = await createReadingsContext({
       now: () => new Date('2024-03-20T10:00:00.000Z'),
@@ -106,7 +129,7 @@ describe('month-to-date and monthly report ranges', () => {
       130,
     );
     const leap = await leapPatient.agent.get('/api/reports/monthly?date=2024-03-15');
-    expect(leap.body).toEqual({
+    expect(leap.body).toMatchObject({
       from: '2024-02-01',
       to: '2024-02-29',
       count: 1,
@@ -114,6 +137,8 @@ describe('month-to-date and monthly report ranges', () => {
       lowest: 130,
       average: '130.0',
     });
+    expect(leap.body.items).toHaveLength(1);
+    expect(leap.body.items[0].readingDate).toBe('2024-02-29');
   });
 
   it('returns empty month-to-date and monthly reports without treating them as missing', async () => {
@@ -132,6 +157,7 @@ describe('month-to-date and monthly report ranges', () => {
       highest: null,
       lowest: null,
       average: null,
+      items: [],
     });
     expect(monthly.body).toEqual({
       from: '2026-02-01',
@@ -140,6 +166,7 @@ describe('month-to-date and monthly report ranges', () => {
       highest: null,
       lowest: null,
       average: null,
+      items: [],
     });
   });
 });

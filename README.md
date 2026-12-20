@@ -1,10 +1,10 @@
-# Sweety
+# <img src="client/public/favicon.svg" width="36" height="36" alt="" /> Sweety
 
 [![CI](https://github.com/RevanthKumar66/sweety/actions/workflows/ci.yml/badge.svg)](https://github.com/RevanthKumar66/sweety/actions/workflows/ci.yml)
 
 Personal blood glucose tracking for recording up to four daily readings and reviewing daily, month-to-date, and previous-month summaries. Each patient can access only their own data.
 
-Authentication, reading management, and reporting are implemented as HTTP APIs. The React client is currently a health-check shell. Product screens are specified in the UI documentation and remain unimplemented.
+Authentication, reading management, and reporting are implemented as HTTP APIs and in the React client. The client provides registration, sign in, session restoration, sign out, the daily overview, reading entry and history, and daily, month-to-date, and previous-month reports.
 
 [Features](#features) · [Quick start](#quick-start) · [Architecture](#architecture) · [Development](#development-guide) · [API](#api-overview) · [Testing](#testing-and-continuous-integration) · [Documentation](#documentation)
 
@@ -91,12 +91,12 @@ The seed refuses production, refuses the test database, and stops if `lina.demo@
 npm run dev
 ```
 
-This starts the API on port 3000 and the Vite client on port 5173. Open `http://localhost:5173`.
+This starts the API on port 3010, connected to the persistent development database, and the Vite client on port 5173. Open `http://localhost:5173`.
 
 - `GET /api/health` reports that the API process is running
 - `GET /api/ready` reports whether the configured database and required schema are available
 
-The current client shell displays the health result. API behavior can be exercised with an HTTP client after authentication.
+The client uses these APIs for authentication, readings, and reports. The health and readiness endpoints can be checked with an HTTP client.
 
 ## Architecture
 
@@ -105,7 +105,7 @@ Sweety is a modular monolith: a React single-page application, one Express API, 
 ```mermaid
 flowchart TB
   Browser[Browser]
-  SPA[React health-check shell]
+  SPA[React application]
   HTTP[Express HTTP layer]
   Security[Security headers, sessions, CSRF]
   Auth[Auth]
@@ -139,15 +139,15 @@ flowchart TB
 
 The browser talks to one origin. In development, Vite proxies `/api` to Express. When `NODE_ENV=production`, Express serves the built frontend and the API from the same origin.
 
-| Component       | Responsibility                                          |
-| --------------- | ------------------------------------------------------- |
-| React SPA       | Health-check shell; product screens are not implemented |
-| HTTP layer      | JSON parsing, request logging, error mapping            |
-| Security        | Headers, session lookup, CSRF, origin checks            |
-| Auth            | Register, login, logout, password hashing               |
-| Readings        | Owned reading create, list, retrieve, replace, delete   |
-| Reports         | Daily rows and inclusive range statistics               |
-| Database access | Connection pool and parameterized SQL                   |
+| Component       | Responsibility                                                  |
+| --------------- | --------------------------------------------------------------- |
+| React SPA       | Authentication, daily overview, reading management, and reports |
+| HTTP layer      | JSON parsing, request logging, error mapping                    |
+| Security        | Headers, session lookup, CSRF, origin checks                    |
+| Auth            | Register, login, logout, password change, password hashing      |
+| Readings        | Owned reading create, list, retrieve, replace, delete           |
+| Reports         | Daily rows and inclusive range statistics                       |
+| Database access | Connection pool and parameterized SQL                           |
 
 ### Production serving
 
@@ -259,7 +259,11 @@ flowchart TB
 
 `npm run dev` runs `scripts/dev.mjs`, which starts the API through `tsx watch` and the Vite client. Frontend changes use HMR. Backend source changes restart the API watcher. Dockerized PostgreSQL stays independent.
 
-The API loads the root `.env` file without overriding variables already present in the process environment. Vite reads `PORT` from the process environment first, then the root `.env` file, then `3000`. Restart the affected process after changing environment variables.
+The API loads the root `.env` file without overriding variables already present in the process environment. `npm run dev` applies the development values from `.env` to its child processes, so variables left by isolated verification do not redirect development to the test database. The development API listens on port 3010, and the development Vite server on port 5173 proxies `/api` to port 3010. Startup output identifies the runtime mode, API port, and database name without printing credentials.
+
+Sign in to an existing development account at `http://localhost:5173/login`.
+
+`npm run dev:isolated` starts isolated verification on frontend port 5174 and API port 3011, using the test database `sweety_test` on port 5434. Accounts stored in the development database do not exist there. Stop isolated verification when it finishes.
 
 ### Separate frontend and backend execution
 
@@ -268,16 +272,13 @@ npm run dev --workspace=server
 npm run dev --workspace=client
 ```
 
-If port 3000 is already in use:
-
-```powershell
-$env:PORT = "3010"
-npm run dev
-```
+Use `npm run dev` for development. It starts the API on port 3010 against the persistent development database and starts Vite on port 5173 with its proxy aimed at port 3010.
 
 ```bash
-PORT=3010 npm run dev
+npm run dev:isolated
 ```
+
+This command is reserved for isolated verification on `http://localhost:5174`.
 
 Vite still listens on 5173 and exits if that port is occupied.
 
@@ -305,6 +306,7 @@ The copied local `.env` sets `NODE_ENV=development`. In that mode, `npm start` s
 | ---------------------------------------------- | ------------------------------------ |
 | Install from the lockfile                      | `npm ci`                             |
 | Start API and client                           | `npm run dev`                        |
+| Start isolated verification on 5174 and 3011   | `npm run dev:isolated`               |
 | Start development database                     | `npm run db:up`                      |
 | Show Compose service status                    | `npm run db:health`                  |
 | Apply development migrations                   | `npm run db:migrate`                 |
@@ -328,7 +330,9 @@ The copied local `.env` sets `NODE_ENV=development`. In that mode, `npm start` s
 | Service                | Default          |
 | ---------------------- | ---------------- |
 | Vite client            | `5173`           |
-| Express API            | `3000`           |
+| Express API            | `3010`           |
+| Isolated frontend      | `5174`           |
+| Isolated API           | `3011`           |
 | Development PostgreSQL | `127.0.0.1:5433` |
 | Test PostgreSQL        | `127.0.0.1:5434` |
 
@@ -336,27 +340,30 @@ The copied local `.env` sets `NODE_ENV=development`. In that mode, `npm start` s
 
 ### Environment configuration
 
-| Variable                | Requirement                       | Default or notes                      |
-| ----------------------- | --------------------------------- | ------------------------------------- |
-| `NODE_ENV`              | Optional locally                  | Defaults to `development`             |
-| `PORT`                  | Optional locally                  | Defaults to `3000`                    |
-| `APP_TIMEZONE`          | Must be `Asia/Kolkata` when set   | Defaults to `Asia/Kolkata`            |
-| `DATABASE_URL`          | Required to start the API         | No runtime default                    |
-| `TEST_DATABASE_URL`     | Required for tests                | Must not match `DATABASE_URL`         |
-| `APP_ORIGIN`            | Required in production            | Local default `http://localhost:5173` |
-| `SESSION_COOKIE_SECURE` | Must not be `false` in production | Local default `false`                 |
-| `BCRYPT_COST`           | Optional                          | `12` locally, `4` in tests            |
-| `CSRF_SECRET`           | Required in production            | Minimum 32 characters                 |
-| `SWEETY_DEV_DB_PORT`    | Optional Compose override         | Defaults to `5433`                    |
-| `SWEETY_TEST_DB_PORT`   | Optional Compose override         | Defaults to `5434`                    |
-| `SWEETY_ALLOW_DEV_SEED` | Required for seed                 | Must be `1`                           |
-| `SWEETY_DEMO_PASSWORD`  | Optional seed override            | Defaults to `demo-password-only`      |
+| Variable                | Requirement                       | Default or notes                                       |
+| ----------------------- | --------------------------------- | ------------------------------------------------------ |
+| `NODE_ENV`              | Optional locally                  | Defaults to `development`                              |
+| `PORT`                  | Optional locally                  | Local development uses `3010`                          |
+| `SWEETY_RUNTIME_MODE`   | Optional                          | `development`, or `isolated` for isolated verification |
+| `APP_TIMEZONE`          | Must be `Asia/Kolkata` when set   | Defaults to `Asia/Kolkata`                             |
+| `DATABASE_URL`          | Required to start the API         | No runtime default                                     |
+| `TEST_DATABASE_URL`     | Required for tests                | Must not match `DATABASE_URL`                          |
+| `APP_ORIGIN`            | Required in production            | Local default `http://localhost:5173`                  |
+| `SESSION_COOKIE_SECURE` | Must not be `false` in production | Local default `false`                                  |
+| `BCRYPT_COST`           | Optional                          | `12` locally, `4` in tests                             |
+| `CSRF_SECRET`           | Required in production            | Minimum 32 characters                                  |
+| `SWEETY_DEV_DB_PORT`    | Optional Compose override         | Defaults to `5433`                                     |
+| `SWEETY_TEST_DB_PORT`   | Optional Compose override         | Defaults to `5434`                                     |
+| `SWEETY_ALLOW_DEV_SEED` | Required for seed                 | Must be `1`                                            |
+| `SWEETY_DEMO_PASSWORD`  | Optional seed override            | Defaults to `demo-password-only`                       |
 
 If a Compose database port changes, update `DATABASE_URL` or `TEST_DATABASE_URL` to the same port. The API connects through those URLs.
 
 ### Troubleshooting
 
-**API port already in use.** Set `PORT` to a free port and restart `npm run dev`. Vite proxies to the same `PORT` value.
+**API port already in use.** Development uses API port 3010. Stop the Sweety process that already owns that port, then start `npm run dev` again.
+
+**Sign in reports invalid credentials for an existing account.** Confirm the address is `http://localhost:5173/login`. The isolated verification address `http://localhost:5174/login` uses the disposable test database, where development accounts are absent. The development API refuses to start when its database target is the test database.
 
 **Database unavailable.** Start the development database and confirm `DATABASE_URL`. `GET /api/ready` returns `503` when the database cannot be used.
 
@@ -421,6 +428,10 @@ Four allowed slots plus composite uniqueness guarantee at most four readings per
 Migrations also create `schema_migrations` for applied ids and checksums.
 
 The development database uses volume `sweety_postgres_dev_data` on port 5433. The test database uses disposable storage on port 5434. Tests require `TEST_DATABASE_URL`, verify the connected identity, and refuse to run against the development database.
+
+The application used for manual testing must connect to the development database through `DATABASE_URL`. Automated tests delete sessions, readings, and users from the test database before each test and when a test file finishes. Do not point the manual-testing API at `TEST_DATABASE_URL`: an account registered there can disappear when tests run, so a later login reports invalid credentials and registering the same email can succeed again.
+
+If browser verification uses the test database, start it with `npm run dev:isolated`, which uses frontend port 5174, API port 3011, and `sweety_test`. Keep it apart from manual testing, and stop it when verification ends. Do not run automated tests while that verification is in use. A development API that is pointed at the test database exits during startup.
 
 ```bash
 docker compose exec sweety-postgres psql -U sweety -d sweety
@@ -518,7 +529,7 @@ npm run test --workspace=client
 npm run check
 ```
 
-After the reporting merge, the suite contained 156 server tests and 1 client test. Those counts describe the current repository.
+The suite contains 156 server tests and 46 client tests.
 
 ### CI stages
 
@@ -583,6 +594,7 @@ README.md               Setup and repository overview
 - Login and registration throttling is in-process and resets on restart.
 - Concurrent edits of the same reading use last-write-wins.
 - Reports are calculated on demand; separate requests may observe different committed states.
-- Product screens remain unimplemented.
+- Report charts show recorded values only and do not estimate missing readings.
+- Patients can change their password from the account menu. Password recovery is not included.
 
-Next product work is the authenticated frontend in the UI specification. Query-plan review or a shared rate-limit store should wait for measured need. Charts remain optional.
+Query-plan review or a shared rate-limit store should wait for measured need. Charts remain optional.

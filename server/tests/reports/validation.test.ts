@@ -64,6 +64,7 @@ describe('report request validation', () => {
       highest: null,
       lowest: null,
       average: null,
+      items: [],
     });
   });
 });

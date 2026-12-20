@@ -4,7 +4,7 @@ Base path: `/api`. JSON request and response bodies. Dates are `YYYY-MM-DD`. Slo
 
 Authenticated requests send the session cookie. `POST`, `PUT`, and `DELETE` send `X-CSRF-Token`. Register and login use the anonymous CSRF token from `GET /api/auth/csrf`. Authenticated mutations use the session CSRF token.
 
-This product contract is accepted design. Authentication, reading management, reporting, process health, and database readiness are implemented. Product screens are not implemented yet.
+This product contract is accepted design. Authentication, reading management, reporting, process health, and database readiness are implemented. The React client uses these endpoints for authentication, reading management, and reports.
 
 ### `GET /api/health`
 
@@ -186,6 +186,40 @@ Failures: `400` missing fields, `401 INVALID_CREDENTIALS`, `403 CSRF_FAILED`, `4
 Unknown email and wrong password use the same `401` body: `Invalid email or password.`
 
 Tests: T-AUTH-05, T-AUTH-06.
+
+### `POST /api/auth/password`
+
+Authentication: required. CSRF: required, using the session token and a trusted `Origin`.
+
+Body:
+
+```json
+{
+  "currentPassword": "correct horse",
+  "newPassword": "new battery staple"
+}
+```
+
+The account is always the authenticated session user. A client-supplied user id is ignored. The current password is checked with bcrypt against the stored hash. The new password follows the registration rules: at least 8 characters and at most 72 UTF-8 bytes. Confirmation of the new password is checked by the client.
+
+Success `204`. The new password is stored as a bcrypt hash. In the same transaction, every session belonging to that user is deleted, including the session that made the request. The response clears the session cookie and the pre-authentication cookie. The client opens Sign in and shows `Password changed. Sign in with your new password.`
+
+The user row is locked while the password is verified and updated. Login locks the same row before it verifies the password and creates a session. A login that used the previous password therefore cannot leave a valid session after the password change commits. Before changing the password, the transaction also checks that the requesting session still exists. If another password change already revoked it, the request returns `401`.
+
+Repeated password-change attempts are limited per user, 5 attempts per 15 minutes by default. The limit is reserved before verification. A successful change clears that user's counter. This limit is in-process and resets when the process restarts.
+
+Failures:
+
+- `400 VALIDATION_ERROR`: missing current password, or a new password outside the accepted rules.
+- `400 INVALID_CURRENT_PASSWORD`: `Current password is incorrect.` The field error is on `currentPassword`. The session remains valid.
+- `401`: missing, expired, or revoked session.
+- `403 CSRF_FAILED`: missing or invalid CSRF token, or an untrusted `Origin`.
+- `429 RATE_LIMITED`: too many password-change attempts.
+- `503 SERVICE_UNAVAILABLE`: database unavailable.
+
+Passwords, hashes, session credentials, and request bodies are not logged.
+
+Tests: T-AUTH-16 to T-AUTH-21.
 
 ### `POST /api/auth/logout`
 
@@ -392,15 +426,25 @@ Success `200`:
   "count": 10,
   "highest": 180,
   "lowest": 90,
-  "average": "121.4"
+  "average": "121.4",
+  "items": [
+    {
+      "id": "34",
+      "readingDate": "2026-03-01",
+      "timeSlot": "morning_fasting",
+      "glucoseMgDl": 112
+    }
+  ]
 }
 ```
+
+`items` contains every reading owned by the authenticated user in the inclusive range. It is ordered by date ascending, then canonical slot order, then id. The statistics and `items` are read in one `REPEATABLE READ READ ONLY` transaction, so the chart and the statistics describe the same snapshot. A calendar month contains at most 124 readings, so the list is bounded and is not paginated. Historical list pagination is not used for this chart. Empty range reports include `"items": []`.
 
 ### `GET /api/reports/monthly?date=2026-03-01`
 
 Range: complete previous calendar month. For `2026-03-01`, that is `2026-02-01` through `2026-02-28`. For `2026-01-10`, that is `2025-12-01` through `2025-12-31`.
 
-Success `200`: same statistics shape as month-to-date, with `from` and `to` set to the previous month bounds.
+Success `200`: same shape as month-to-date, including `items`, with `from` and `to` set to the previous month bounds.
 
 Report failures: `400` missing, invalid, or future date; `401`; `503` when the database is unavailable.
 

@@ -54,19 +54,20 @@ function validatePassword(
   raw: string | undefined,
   fields: Record<string, string>,
   requiredMessage: string,
+  fieldName = 'password',
 ): string | undefined {
   if (raw === undefined || raw === '') {
-    fields.password = requiredMessage;
+    fields[fieldName] = requiredMessage;
     return undefined;
   }
 
   if (unicodeLength(raw) < 8) {
-    fields.password = AUTH_MESSAGES.passwordMin;
+    fields[fieldName] = AUTH_MESSAGES.passwordMin;
     return undefined;
   }
 
   if (utf8ByteLength(raw) > 72) {
-    fields.password = AUTH_MESSAGES.passwordMaxBytes;
+    fields[fieldName] = AUTH_MESSAGES.passwordMaxBytes;
     return undefined;
   }
 
@@ -122,8 +123,43 @@ export function parseLoginBody(body: unknown): LoginInput | ValidationFailure {
   return { email, password };
 }
 
+export interface PasswordChangeInput {
+  currentPassword: string;
+  newPassword: string;
+}
+
+export function parsePasswordChangeBody(body: unknown): PasswordChangeInput | ValidationFailure {
+  if (!isRecord(body)) {
+    return { message: AUTH_MESSAGES.invalidBody, fields: {} };
+  }
+
+  const fields: Record<string, string> = {};
+  const currentPassword = readString(body.currentPassword);
+  if (currentPassword === undefined || currentPassword === '') {
+    fields.currentPassword = 'Current password is required.';
+  }
+
+  const newPassword = validatePassword(
+    readString(body.newPassword),
+    fields,
+    'New password is required.',
+    'newPassword',
+  );
+
+  if (
+    Object.keys(fields).length > 0 ||
+    currentPassword === undefined ||
+    newPassword === undefined
+  ) {
+    const first = fields.currentPassword ?? fields.newPassword ?? AUTH_MESSAGES.invalidBody;
+    return { message: first, fields };
+  }
+
+  return { currentPassword, newPassword };
+}
+
 export function isValidationFailure(
-  value: RegisterInput | LoginInput | ValidationFailure,
+  value: RegisterInput | LoginInput | PasswordChangeInput | ValidationFailure,
 ): value is ValidationFailure {
   return 'fields' in value;
 }

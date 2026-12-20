@@ -30,7 +30,7 @@ Product requirements live in `docs/requirements.md`. Runtime design lives in `do
 | Redis                         | Deferred         | No current requirement                                                                  |
 | BullMQ                        | Deferred         | No current requirement                                                                  |
 
-TypeScript, Vite, Vitest, the React/Express foundation, PostgreSQL persistence, Zod validation, cookie sessions, reading APIs, and report APIs are in place. Product UI features remain unimplemented.
+TypeScript, Vite, Vitest, the React/Express foundation, PostgreSQL persistence, Zod validation, cookie sessions, reading APIs, and report APIs are in place. The React client implements authentication, the daily overview, reading management, and reports.
 
 ## Decision records
 
@@ -174,6 +174,12 @@ Month-to-date uses the first day of the selected month through the selected date
 **Trade-offs:** Local setup must provide a separate test database.
 
 **Verification:** Test runs do not read or write the development database. Seed contents contain no real patient data.
+
+Standard development startup uses the persistent development database from `.env`, even if a previous verification command left test connection settings in the shell. Development refuses a database target that belongs to the test database. Isolated browser verification is started separately with `npm run dev:isolated` and uses only the test database on frontend port 5174 and API port 3011. Existing development accounts are used through `http://localhost:5173/login`.
+
+**Authentication failure during SWEETY-09R4:** Sign-in with an existing development account returned `401 INVALID_CREDENTIALS` and “Invalid email or password.” The account remained in the development database `sweety` on port 5433, with its original bcrypt hash and readings. The failed checks reached the isolated test database `sweety_test` on port 5434, where that account does not exist. An unknown email and an incorrect password return the same response, so the message did not identify the database mismatch. Isolated verification used frontend port 5174 and API port 3011. Environment variables inherited by a process can override values loaded from `.env`, which allowed a development process to receive the test database target. Request logs do not record the submitted email, so the individual failed browser request cannot be tied to an email from logs alone. The owner later manually confirmed that login with the existing account succeeds.
+
+**Corrective measures:** `npm run dev` copies the development settings from `.env` into its child processes and forces the development database, API port 3010, and development origin. The development API and development migrations refuse the test database. Development also refuses API port 3011 and origin `http://localhost:5174`. `npm run dev:isolated` uses the test database, API port 3011, frontend port 5174, and origin `http://localhost:5174`. Startup logs identify the runtime mode, port, configured database, connected database, connected user, and origin, without credentials. The development Vite server proxies `/api` to port 3010, and the isolated Vite server proxies `/api` to port 3011.
 
 ### DEC-09 — Consistent error handling
 
@@ -362,8 +368,25 @@ Month-to-date uses the first day of the selected month through the selected date
 ## Remaining implementation choices
 
 1. Whether Playwright smoke tests are added to CI.
-2. Optional monthly trend charts.
-3. Browser smoke tests remain optional.
+2. Monthly and daily report charts are implemented with inline SVG from report readings. No charting library was added.
+
+### DEC-21 — Serialize password changes and login on the user row
+
+**Context:** A password change must revoke existing sessions. A login that checked the old password must not create a session after that change commits.
+
+**Decision:** Password change and login lock the user row with `SELECT ... FOR UPDATE`. Password change updates the hash and deletes that user’s sessions in the same transaction, after confirming that the requesting session still exists. Login verifies the password against the locked row before inserting its session.
+
+**Trade-offs:** Logins and password changes for one user wait for each other briefly. The password-change attempt limit is in-process.
+
+**Verification:** Password-change tests cover revocation, concurrent changes, and a concurrent old-password login.
+
+### DEC-22 — Return period readings with range reports
+
+**Context:** The period chart needs every reading in the selected inclusive range. Paginated history returns at most 50 readings per response.
+
+**Decision:** Month-to-date and previous-month responses add `items`, containing all owned readings in the range. The items and statistics are read in one repeatable-read transaction. Existing statistic fields are unchanged. A month contains at most 124 readings.
+
+**Verification:** Range report tests check the returned items and inclusive boundaries. 3. Browser smoke tests remain optional.
 
 ### DEC-16 — Offset pagination for historical readings
 

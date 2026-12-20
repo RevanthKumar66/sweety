@@ -1,3 +1,4 @@
+import pg from 'pg';
 import request from 'supertest';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../../src/app.js';
@@ -223,13 +224,32 @@ describe('throttling and reliability', () => {
       password: 'correct horse',
     });
 
-    const original = pool.query.bind(pool);
-    const spy = vi.spyOn(pool, 'query').mockImplementation(((sql: unknown, params?: unknown) => {
+    const originalPool = pool.query.bind(pool);
+    const poolSpy = vi.spyOn(pool, 'query').mockImplementation(((
+      sql: unknown,
+      params?: unknown,
+    ) => {
       if (typeof sql === 'string' && sql.includes('INSERT INTO sessions')) {
         return Promise.reject(new Error('simulated session insert failure'));
       }
-      return original(sql as never, params as never);
+      return originalPool(sql as never, params as never);
     }) as typeof pool.query);
+    const originalClient = pg.Client.prototype.query;
+    const clientSpy = vi.spyOn(pg.Client.prototype, 'query').mockImplementation(function (
+      this: pg.Client,
+      ...args: unknown[]
+    ) {
+      if (typeof args[0] === 'string' && args[0].includes('INSERT INTO sessions')) {
+        return Promise.reject(new Error('simulated session insert failure'));
+      }
+      return (originalClient as (...values: unknown[]) => unknown).apply(this, args);
+    } as typeof pg.Client.prototype.query);
+    const spy = {
+      mockRestore() {
+        poolSpy.mockRestore();
+        clientSpy.mockRestore();
+      },
+    };
 
     try {
       const login = await withCsrf(agent, 'post', '/api/auth/login', csrf).send({

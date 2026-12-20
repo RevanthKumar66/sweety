@@ -21,7 +21,7 @@ export async function deleteExpiredSessions(pool: DatabasePool, now: Date): Prom
 }
 
 export async function createSession(
-  pool: DatabasePool,
+  pool: Pick<DatabasePool, 'query'>,
   userId: string,
   now: Date,
 ): Promise<CreatedSession> {
@@ -44,7 +44,7 @@ export async function createSession(
 }
 
 export async function findValidSession(
-  pool: DatabasePool,
+  pool: Pick<DatabasePool, 'query'>,
   sessionId: string,
   verifier: string,
   now: Date,
@@ -91,6 +91,16 @@ export async function findValidSession(
   };
 }
 
-export async function deleteSession(pool: DatabasePool, sessionId: string): Promise<void> {
+export async function deleteSession(
+  pool: Pick<DatabasePool, 'query'>,
+  sessionId: string,
+): Promise<void> {
   await pool.query('DELETE FROM sessions WHERE id = $1', [sessionId]);
+}
+
+export async function deleteUserSessions(
+  pool: Pick<DatabasePool, 'query'>,
+  userId: string,
+): Promise<void> {
+  await pool.query('DELETE FROM sessions WHERE user_id = $1', [userId]);
 }

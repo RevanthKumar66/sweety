@@ -43,6 +43,47 @@ export async function findUserByEmail(
   };
 }
 
+export async function lockUserById(
+  db: Pick<DatabasePool, 'query'>,
+  id: string,
+): Promise<StoredUser | undefined> {
+  const result = await db.query<{
+    id: string;
+    name: string;
+    email: string;
+    password_hash: string;
+  }>('SELECT id, name, email, password_hash FROM users WHERE id = $1 FOR UPDATE', [id]);
+  const row = result.rows[0];
+  if (!row) return undefined;
+  return { id: row.id, name: row.name, email: row.email, passwordHash: row.password_hash };
+}
+
+export async function lockUserByEmail(
+  db: Pick<DatabasePool, 'query'>,
+  email: string,
+): Promise<StoredUser | undefined> {
+  const result = await db.query<{
+    id: string;
+    name: string;
+    email: string;
+    password_hash: string;
+  }>('SELECT id, name, email, password_hash FROM users WHERE email = $1 FOR UPDATE', [email]);
+  const row = result.rows[0];
+  if (!row) return undefined;
+  return { id: row.id, name: row.name, email: row.email, passwordHash: row.password_hash };
+}
+
+export async function updateUserPassword(
+  db: Pick<DatabasePool, 'query'>,
+  id: string,
+  passwordHash: string,
+): Promise<void> {
+  await db.query('UPDATE users SET password_hash = $2, updated_at = now() WHERE id = $1', [
+    id,
+    passwordHash,
+  ]);
+}
+
 export async function insertUser(
   pool: DatabasePool,
   input: { name: string; email: string; passwordHash: string },

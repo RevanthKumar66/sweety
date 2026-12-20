@@ -2,6 +2,7 @@ import { loadConfig, loadRootEnvFile } from '../config/env.js';
 import { migrateDatabase } from '../db/migrate.js';
 import { closePool, createPool } from '../db/pool.js';
 import { assertTestDatabaseConfig } from '../db/test-safety.js';
+import { assertRuntimeDatabase, describeDatabaseTarget } from '../config/runtime-safety.js';
 
 loadRootEnvFile();
 
@@ -27,7 +28,8 @@ async function main(): Promise<void> {
     if (!config.databaseUrl) {
       throw new Error('DATABASE_URL is required to migrate the development database.');
     }
-    connectionString = config.databaseUrl;
+    connectionString = assertRuntimeDatabase(config).connectionString;
+    console.info(`Development migration target: ${describeDatabaseTarget(connectionString)}`);
   }
 
   const pool = createPool({ connectionString, max: 1 });

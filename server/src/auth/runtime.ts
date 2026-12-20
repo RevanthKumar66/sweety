@@ -12,6 +12,7 @@ export function createAuthRuntime(options: {
   maxFailedLogins?: number;
   maxFailedLoginIps?: number;
   maxRegistrations?: number;
+  maxPasswordChangeAttempts?: number;
   windowMs?: number;
   maxLimiterKeys?: number;
 }): AuthRuntime {
@@ -27,5 +28,11 @@ export function createAuthRuntime(options: {
     loginEmailLimiter: new AttemptLimiter(options.maxFailedLogins ?? 10, windowMs, maxKeys, clock),
     loginIpLimiter: new AttemptLimiter(options.maxFailedLoginIps ?? 10, windowMs, maxKeys, clock),
     registerIpLimiter: new AttemptLimiter(options.maxRegistrations ?? 10, windowMs, maxKeys, clock),
+    passwordChangeLimiter: new AttemptLimiter(
+      options.maxPasswordChangeAttempts ?? 5,
+      windowMs,
+      maxKeys,
+      clock,
+    ),
   };
 }
