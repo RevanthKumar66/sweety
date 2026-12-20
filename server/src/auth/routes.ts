@@ -19,10 +19,25 @@ import {
   createSession,
   deleteExpiredSessions,
   deleteSession,
+  deleteUserSessions,
   findValidSession,
 } from './sessions.js';
-import { findUserByEmail, insertUser, toPublicUser } from './users.js';
-import { isValidationFailure, parseLoginBody, parseRegisterBody } from './validation.js';
+import {
+  findUserByEmail,
+  insertUser,
+  lockUserByEmail,
+  lockUserById,
+  toPublicUser,
+  updateUserPassword,
+} from './users.js';
+import {
+  isValidationFailure,
+  parseLoginBody,
+  parsePasswordChangeBody,
+  parseRegisterBody,
+} from './validation.js';
+import { utf8ByteLength } from './crypto.js';
+import { withTransaction } from '../db/pool.js';
 
 export interface AuthRuntime {
   pool: DatabasePool;
@@ -31,6 +46,7 @@ export interface AuthRuntime {
   loginEmailLimiter: AttemptLimiter;
   loginIpLimiter: AttemptLimiter;
   registerIpLimiter: AttemptLimiter;
+  passwordChangeLimiter: AttemptLimiter;
 }
 
 function clientIp(req: Request): string {
@@ -70,6 +86,7 @@ export function createAuthRouter(runtime?: AuthRuntime): Router {
     router.post('/auth/login', unavailable);
     router.get('/auth/me', unavailable);
     router.post('/auth/logout', unavailable);
+    router.post('/auth/password', unavailable);
     return router;
   }
 
@@ -163,28 +180,44 @@ export function createAuthRouter(runtime?: AuthRuntime): Router {
 
         await deleteExpiredSessions(runtime.pool, runtime.now());
 
-        const user = await findUserByEmail(runtime.pool, parsed.email);
-        const passwordHash =
-          user?.passwordHash ?? (await getDummyPasswordHash(runtime.config.bcryptCost));
-        const matches = await verifyPassword(parsed.password, passwordHash);
-        if (!user || !matches) {
+        const knownUser = await findUserByEmail(runtime.pool, parsed.email);
+        if (!knownUser) {
+          await verifyPassword(
+            parsed.password,
+            await getDummyPasswordHash(runtime.config.bcryptCost),
+          );
           throw new HttpError(401, 'INVALID_CREDENTIALS', AUTH_MESSAGES.invalidCredentials);
         }
 
         const presented = readPresentedSessionCookie(req, runtime.config);
-        if (presented) {
-          const existing = await findValidSession(
-            runtime.pool,
-            presented.sessionId,
-            presented.verifier,
-            runtime.now(),
-          );
-          if (existing && existing !== 'expired') {
-            await deleteSession(runtime.pool, existing.sessionId);
+        // Lock the user row so a concurrent password change cannot leave a session
+        // created from the previous password after the change has committed.
+        const session = await withTransaction(runtime.pool, async (client) => {
+          const user = await lockUserByEmail(client, parsed.email);
+          if (!user) {
+            throw new HttpError(401, 'INVALID_CREDENTIALS', AUTH_MESSAGES.invalidCredentials);
           }
-        }
+          const matches = await verifyPassword(parsed.password, user.passwordHash);
+          if (!matches) {
+            throw new HttpError(401, 'INVALID_CREDENTIALS', AUTH_MESSAGES.invalidCredentials);
+          }
 
-        const session = await createSession(runtime.pool, user.id, runtime.now());
+          if (presented) {
+            const existing = await findValidSession(
+              client,
+              presented.sessionId,
+              presented.verifier,
+              runtime.now(),
+            );
+            if (existing && existing !== 'expired') {
+              await deleteSession(client, existing.sessionId);
+            }
+          }
+
+          return createSession(client, user.id, runtime.now());
+        });
+
+        const user = knownUser;
         runtime.loginEmailLimiter.reset(emailKey);
         runtime.loginIpLimiter.release(ipKey);
         setSessionCookie(res, runtime.config, session.cookieValue);
@@ -208,6 +241,78 @@ export function createAuthRouter(runtime?: AuthRuntime): Router {
         user: session.user,
         csrfToken: session.csrfToken,
       });
+    }),
+  );
+
+  router.post(
+    '/auth/password',
+    requireSession,
+    asyncHandler(async (req, res) => {
+      try {
+        const session = requireAuth(req);
+        assertSessionCsrf(req, runtime.config, session);
+
+        const parsed = parsePasswordChangeBody(req.body);
+        if (isValidationFailure(parsed)) {
+          throw new HttpError(400, 'VALIDATION_ERROR', parsed.message, { fields: parsed.fields });
+        }
+
+        const limitKey = `password-change:${session.user.id}`;
+        const limit = runtime.passwordChangeLimiter.check(limitKey);
+        if (!limit.allowed) {
+          throw new HttpError(429, 'RATE_LIMITED', AUTH_MESSAGES.rateLimited, {
+            retryAfterSeconds: limit.retryAfterSeconds,
+          });
+        }
+        runtime.passwordChangeLimiter.consume(limitKey);
+
+        const newHash = await hashPassword(parsed.newPassword, runtime.config.bcryptCost);
+
+        const outcome = await withTransaction(runtime.pool, async (client) => {
+          const user = await lockUserById(client, session.user.id);
+          if (!user) {
+            return 'unauthenticated' as const;
+          }
+
+          const currentSession = await client.query(
+            `SELECT id FROM sessions
+             WHERE id = $1 AND user_id = $2 AND expires_at > $3
+             FOR UPDATE`,
+            [session.sessionId, user.id, runtime.now().toISOString()],
+          );
+          if (currentSession.rowCount === 0) {
+            return 'unauthenticated' as const;
+          }
+
+          const matches =
+            utf8ByteLength(parsed.currentPassword) <= 72 &&
+            (await verifyPassword(parsed.currentPassword, user.passwordHash));
+          if (!matches) {
+            return 'incorrect' as const;
+          }
+
+          await updateUserPassword(client, user.id, newHash);
+          await deleteUserSessions(client, user.id);
+          return 'changed' as const;
+        });
+
+        if (outcome === 'unauthenticated') {
+          clearSessionCookie(res, runtime.config);
+          throw new HttpError(401, 'UNAUTHENTICATED', AUTH_MESSAGES.sessionExpired);
+        }
+        if (outcome === 'incorrect') {
+          throw new HttpError(400, 'INVALID_CURRENT_PASSWORD', 'Current password is incorrect.', {
+            fields: { currentPassword: 'Current password is incorrect.' },
+          });
+        }
+
+        runtime.passwordChangeLimiter.reset(limitKey);
+        clearSessionCookie(res, runtime.config);
+        clearPreauthCookie(res, runtime.config);
+        res.status(204).send();
+      } catch (error) {
+        mapInfrastructure(error);
+      }
     }),
   );
 
