@@ -2,7 +2,7 @@
 
 This document describes the accepted system design for Sweety, including later refinements. Product behavior remains defined in `docs/requirements.md`. API details live in `docs/api-contract.md`. UI design lives in `docs/ui-ux-spec.md`.
 
-The engineering foundation now starts a React client and an Express process. PostgreSQL persistence, migrations, database readiness, authentication, reading management, and reporting APIs are implemented. Product UI features are not implemented yet.
+The engineering foundation now starts a React client and an Express process. PostgreSQL persistence, migrations, database readiness, authentication, reading management, and reporting APIs are implemented. The React client implements authentication, the daily overview, reading management, and reports.
 
 ## Selected architecture
 
@@ -123,6 +123,10 @@ Recommendation: **server-side sessions stored in PostgreSQL, session identifier 
 **Expiration.** The server compares `expires_at` with the current time on every session lookup and rejects expired sessions. Cleanup is a simple SQL delete: remove the expired row when it is seen, and run `DELETE FROM sessions WHERE expires_at <= now()` at process start and during login. No background worker is required.
 
 **Logout.** Require a valid session and CSRF token. Delete the session row. Clear the cookie. Later requests fail authentication.
+
+**Password change.** `POST /api/auth/password` requires a valid session, the session CSRF token, and a trusted `Origin`. The account comes from the session. The new password is hashed with bcrypt before the transaction. Inside one transaction, the user row is locked with `FOR UPDATE`, the requesting session is checked, and the current password is verified against the locked hash. The password update and deletion of all sessions for that user commit together. The response clears the session cookie.
+
+Login locks the same user row before verifying the password and inserting a session. This serializes login with password change, so a login verified against the old password cannot create a session after the change has committed. Incorrect current-password attempts are limited per user in process.
 
 **Invalid credentials.** `401` with a generic message. Do not reveal whether the email exists.
 
@@ -280,7 +284,7 @@ Two edits racing for the same destination slot: one succeeds, one conflicts. Two
 
 Daily report: load that user’s rows for the date in one query, then compute statistics from those same rows so the list and summary match. Additional locking is unnecessary because one statement sees one committed snapshot of at most four rows.
 
-Month-to-date and monthly reports: one aggregate query. No item list, so a second query is unnecessary. Separate report requests may observe different committed states.
+Month-to-date and monthly reports: one aggregate query and one owner-scoped query for the readings in the same inclusive range. Both run in one `REPEATABLE READ READ ONLY` transaction, so the statistics and the readings used by the period chart share one snapshot. The range is at most one calendar month, which contains at most 124 readings. Separate report requests may observe different committed states.
 
 Create and update statements run without a wrapping transaction. If PostgreSQL reports unique violation `23505` for `glucose_readings_user_date_slot_unique`, a follow-up owner-scoped read classifies the conflict. That follow-up is not issued inside an aborted transaction. The classification snapshot can change concurrently; uniqueness remains guaranteed by the database. List queries use a short `REPEATABLE READ READ ONLY` transaction so items and filtered totals share one snapshot. Offset pagination can still shift rows between separate requests. Do not use distributed locks or an idempotency-key system. The UI disables repeat submits. A retried successful create becomes a duplicate-slot conflict, which is acceptable.
 
@@ -369,7 +373,11 @@ docs/            requirements, architecture, API, decisions, tests
 README.md        local setup
 ```
 
-Current process configuration uses `NODE_ENV`, `PORT`, `APP_TIMEZONE`, `DATABASE_URL`, `APP_ORIGIN`, `SESSION_COOKIE_SECURE`, `BCRYPT_COST`, and `CSRF_SECRET`. The runtime is pinned to Node.js 22.24.0. `PORT` defaults to 3000 and can be set to 3010 when 3000 is occupied. `APP_TIMEZONE` must be `Asia/Kolkata`. The process health endpoint `GET /api/health` reports only that the API process is running. `GET /api/ready` reports database readiness only when the required migration is recorded and the required tables exist. It does not run migrations. Request logs record method, path, status, and duration. Query strings are omitted.
+Current process configuration uses `NODE_ENV`, `PORT`, `APP_TIMEZONE`, `DATABASE_URL`, `APP_ORIGIN`, `SESSION_COOKIE_SECURE`, `BCRYPT_COST`, and `CSRF_SECRET`. The runtime is pinned to Node.js 22.24.0. Local development uses API port 3010. `npm run dev` sets that port and restores `DATABASE_URL`, `APP_ORIGIN`, and related development settings from `.env`, overriding values inherited from isolated verification. Development Vite on port 5173 proxies `/api` to port 3010.
+
+Isolated verification uses `npm run dev:isolated`: frontend port 5174, API port 3011, origin `http://localhost:5174`, and the test database. It sets `SWEETY_RUNTIME_MODE=isolated`.
+
+The API prints its runtime mode, port, configured database target, connected database name, connected user, and origin at startup. Credentials are omitted. A development or production API refuses to start if its database target is the isolated test database. Development also refuses port 3011 and origin `http://localhost:5174`. Isolated verification refuses to start unless it uses the test database, port 3011, and origin `http://localhost:5174`. Development migrations apply the same database-target check. `APP_TIMEZONE` must be `Asia/Kolkata`. The process health endpoint `GET /api/health` reports only that the API process is running. `GET /api/ready` reports database readiness only when the required migration is recorded and the required tables exist. It does not run migrations. Request logs record method, path, status, and duration. Query strings are omitted.
 
 Local development uses Docker Compose services `sweety-postgres` on `127.0.0.1:5433` and `sweety-postgres-test` on `127.0.0.1:5434`, both on PostgreSQL 18.7. The development service keeps a named volume. The test service uses disposable storage. An unrelated host or container PostgreSQL instance on port 5432 is not used.
 
@@ -412,4 +420,4 @@ Continuous integration installs dependencies from the lockfile, then runs lint, 
 
 ## Future options
 
-If usage grows: review query plans, add a shared rate-limit store, or run more than one API instance against the same PostgreSQL sessions. Charts remain optional.
+If usage grows: review query plans, add a shared rate-limit store, or run more than one API instance against the same PostgreSQL sessions. Report charts use inline SVG and do not require a charting library.

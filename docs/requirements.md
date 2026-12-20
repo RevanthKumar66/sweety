@@ -30,18 +30,19 @@ Sweety stores and summarizes measurements. It does not interpret results clinica
 
 ### Authentication
 
-| ID    | Class | Requirement                                                                                                                   |
-| ----- | ----- | ----------------------------------------------------------------------------------------------------------------------------- |
-| FR-01 | REQ   | A patient can register with name, email, and password.                                                                        |
-| FR-02 | REQ   | A registered patient can log in with email and password.                                                                      |
-| FR-03 | REQ   | Passwords are stored using bcrypt.                                                                                            |
-| FR-04 | REQ   | An authenticated patient can access only their own data.                                                                      |
-| FR-05 | ASM   | Email is trimmed and lowercased before uniqueness checks and storage.                                                         |
-| FR-06 | ASM   | Registration rejects a duplicate normalized email with a clear error.                                                         |
-| FR-07 | ASM   | Login rejects invalid credentials with a clear error that does not reveal whether the email exists.                           |
-| FR-08 | REQ   | Reading and report operations require a valid authenticated session. Missing, invalid, or expired authentication is rejected. |
-| FR-09 | REQ   | A patient can log out. After logout, protected operations require login again.                                                |
-| FR-10 | EXC   | Password recovery and email verification are out of initial scope.                                                            |
+| ID    | Class | Requirement                                                                                                                                                                                                                                                                |
+| ----- | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| FR-01 | REQ   | A patient can register with name, email, and password.                                                                                                                                                                                                                     |
+| FR-02 | REQ   | A registered patient can log in with email and password.                                                                                                                                                                                                                   |
+| FR-03 | REQ   | Passwords are stored using bcrypt.                                                                                                                                                                                                                                         |
+| FR-04 | REQ   | An authenticated patient can access only their own data.                                                                                                                                                                                                                   |
+| FR-05 | ASM   | Email is trimmed and lowercased before uniqueness checks and storage.                                                                                                                                                                                                      |
+| FR-06 | ASM   | Registration rejects a duplicate normalized email with a clear error.                                                                                                                                                                                                      |
+| FR-07 | ASM   | Login rejects invalid credentials with a clear error that does not reveal whether the email exists.                                                                                                                                                                        |
+| FR-08 | REQ   | Reading and report operations require a valid authenticated session. Missing, invalid, or expired authentication is rejected.                                                                                                                                              |
+| FR-09 | REQ   | A patient can log out. After logout, protected operations require login again.                                                                                                                                                                                             |
+| FR-10 | EXC   | Password recovery and email verification are out of initial scope.                                                                                                                                                                                                         |
+| FR-42 | REQ   | An authenticated patient can change their password by providing the current password and a new password that follows the registration password rules. A successful change stores a new bcrypt hash, revokes all of that patient’s sessions, and requires signing in again. |
 
 ### Glucose readings
 
@@ -121,11 +122,11 @@ These items support setup and verification. They are not user-facing product fea
 
 ## Optional enhancements
 
-| ID     | Class | Enhancement                                                                     |
-| ------ | ----- | ------------------------------------------------------------------------------- |
-| OPT-02 | OPT   | Monthly trend charts.                                                           |
-| OPT-03 | OPT   | Reproducible local database setup, such as a containerized PostgreSQL instance. |
-| OPT-04 | OPT   | Additional frontend unit or component test coverage.                            |
+| ID     | Class | Enhancement                                                                                                                                                                                                                                                              |
+| ------ | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| OPT-02 | REQ   | Daily reports show recorded values by time slot. Month-to-date and previous-month reports show the recorded values across the selected period, using every reading in that period. Missing readings are not plotted as zero, and unrecorded values are not interpolated. |
+| OPT-03 | OPT   | Reproducible local database setup, such as a containerized PostgreSQL instance.                                                                                                                                                                                          |
+| OPT-04 | OPT   | Additional frontend unit or component test coverage.                                                                                                                                                                                                                     |
 
 ## User workflows
 
@@ -287,7 +288,7 @@ Example: `D = 2026-01-10`
 | ASM-15 | Average rounding uses half-up to one decimal place.                                                                                                                              |
 | ASM-16 | Cross-user access to a specific reading returns the same not-found outcome as a missing reading.                                                                                 |
 | ASM-17 | Calendar dates are exchanged as `YYYY-MM-DD`, independent of how a browser displays local time.                                                                                  |
-| ASM-18 | Profile, email, and password changes are out of initial scope.                                                                                                                   |
+| ASM-18 | Profile and email changes are out of scope. An authenticated password change is supported. Password recovery remains excluded.                                                   |
 | ASM-19 | Daily slot order is Morning (fasting), After breakfast, After lunch, After dinner.                                                                                               |
 | ASM-20 | Historical reading pagination defaults to 20 items per page and accepts at most 50.                                                                                              |
 | ASM-21 | Successful registration does not start a session. The patient is directed to Sign in.                                                                                            |
@@ -295,17 +296,17 @@ Example: `D = 2026-01-10`
 
 ## Exclusions
 
-| ID     | Exclusion                                                        |
-| ------ | ---------------------------------------------------------------- |
-| EXC-01 | Clinical interpretation, diagnosis, targets, or treatment advice |
-| EXC-02 | Doctor, caregiver, or admin roles                                |
-| EXC-03 | Password recovery, email verification, social login              |
-| EXC-04 | Notifications, sharing, export, device integrations              |
-| EXC-05 | Background jobs and unrelated infrastructure                     |
-| EXC-06 | Multi-unit glucose conversion; values remain mg/dL               |
-| EXC-07 | Profile management beyond registration and login                 |
+| ID     | Exclusion                                                                    |
+| ------ | ---------------------------------------------------------------------------- |
+| EXC-01 | Clinical interpretation, diagnosis, targets, or treatment advice             |
+| EXC-02 | Doctor, caregiver, or admin roles                                            |
+| EXC-03 | Password recovery, email verification, social login                          |
+| EXC-04 | Notifications, sharing, export, device integrations                          |
+| EXC-05 | Background jobs and unrelated infrastructure                                 |
+| EXC-06 | Multi-unit glucose conversion; values remain mg/dL                           |
+| EXC-07 | Profile and email management beyond registration, login, and password change |
 
-Charts, local database containers, and extra frontend tests remain optional.
+Local database containers and extra frontend tests remain optional.
 
 ## Failure handling
 
@@ -329,5 +330,5 @@ The following product assumptions are accepted:
 4. Historical reading pagination defaults to 20 items and accepts at most 50.
 5. Successful registration directs the patient to Sign in.
 6. Authentication uses PostgreSQL-backed server sessions that expire after seven days.
-7. Monthly charts remain deferred.
+7. Report charts show actual recorded values for the daily, month-to-date, and previous-month reports.
 8. Illustration assets are created during frontend implementation.
