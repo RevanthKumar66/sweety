@@ -1,94 +1,161 @@
+const DROPLET_OUTLINE = 'M32 12c0 0-14 16.2-14 26.2A14 14 0 0 0 46 38.2C46 28.2 32 12 32 12z';
+
+interface DropletProps {
+  x: number;
+  y: number;
+  scale: number;
+  inner?: boolean;
+}
+
+/** Droplet outline based on the Sweety logo geometry, positioned by its top-left corner. */
+function Droplet({ x, y, scale, inner = false }: DropletProps) {
+  const transform = `translate(${x} ${y}) scale(${scale}) translate(-18 -12)`;
+  const innerTransform = `translate(${x + 8.4 * scale} ${y + 12.1 * scale}) scale(${scale * 0.62}) translate(-18 -12)`;
+  return (
+    <g fill="none" stroke="#5d8d84" opacity="0.62">
+      <path d={DROPLET_OUTLINE} transform={transform} className="auth-art-line" />
+      {inner ? (
+        <path
+          d={DROPLET_OUTLINE}
+          transform={innerTransform}
+          className="auth-art-line"
+          opacity="0.7"
+        />
+      ) : null}
+    </g>
+  );
+}
+
+interface FlowProps {
+  d: string;
+  points: ReadonlyArray<readonly [number, number]>;
+}
+
+/** Flowing curve with data-point markers placed on the curve itself. */
+function Flow({ d, points }: FlowProps) {
+  return (
+    <g className="auth-flow">
+      <path
+        d={d}
+        fill="none"
+        stroke="#5f8996"
+        strokeLinecap="round"
+        className="auth-art-line"
+        opacity="0.72"
+      />
+      {points.map(([cx, cy]) => (
+        <circle
+          key={`${cx}-${cy}`}
+          cx={cx}
+          cy={cy}
+          r="4.5"
+          fill="#5f8996"
+          opacity="0.72"
+          className="auth-art-marker"
+        />
+      ))}
+    </g>
+  );
+}
+
+function Gradients() {
+  return (
+    <svg
+      className="auth-background-gradients"
+      viewBox="0 0 1440 900"
+      preserveAspectRatio="none"
+      focusable="false"
+    >
+      <defs>
+        <linearGradient id="auth-gradient" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#98c3b6" />
+          <stop offset="0.38" stopColor="#b9d5cc" />
+          <stop offset="0.68" stopColor="#c3d4da" />
+          <stop offset="1" stopColor="#9fbcd2" />
+        </linearGradient>
+        <radialGradient id="auth-warm" cx="0.86" cy="0.02" r="0.42">
+          <stop offset="0" stopColor="#e3dccb" stopOpacity="0.38" />
+          <stop offset="1" stopColor="#e3dccb" stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id="auth-blue" cx="1" cy="1" r="0.66">
+          <stop offset="0" stopColor="#96b7cf" stopOpacity="0.9" />
+          <stop offset="1" stopColor="#96b7cf" stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id="auth-eucalyptus" cx="0" cy="0" r="0.62">
+          <stop offset="0" stopColor="#8fbfb1" stopOpacity="0.75" />
+          <stop offset="1" stopColor="#8fbfb1" stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id="auth-center" cx="0.5" cy="0.5" r="0.34">
+          <stop offset="0" stopColor="#e6eceb" stopOpacity="0.62" />
+          <stop offset="0.62" stopColor="#e6eceb" stopOpacity="0.32" />
+          <stop offset="1" stopColor="#e6eceb" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+      <rect width="1440" height="900" fill="url(#auth-gradient)" />
+      <rect width="1440" height="900" fill="url(#auth-eucalyptus)" />
+      <rect width="1440" height="900" fill="url(#auth-warm)" />
+      <rect width="1440" height="900" fill="url(#auth-blue)" />
+      <rect width="1440" height="900" fill="url(#auth-center)" />
+    </svg>
+  );
+}
+
 export function AuthBackground() {
   return (
     <div className="auth-background" aria-hidden="true">
+      <Gradients />
+
       <svg
-        className="auth-background-gradients"
+        className="auth-artwork auth-artwork-desktop"
         viewBox="0 0 1440 900"
-        preserveAspectRatio="none"
+        preserveAspectRatio="xMinYMin slice"
         focusable="false"
       >
-        <defs>
-          <linearGradient id="auth-gradient" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stopColor="#9fc7ba" />
-            <stop offset="0.34" stopColor="#c3dbd2" />
-            <stop offset="0.64" stopColor="#e2ddce" />
-            <stop offset="1" stopColor="#a8c1d5" />
-          </linearGradient>
-          <radialGradient id="auth-warm" cx="0.84" cy="0.04" r="0.5">
-            <stop offset="0" stopColor="#e8dcc3" stopOpacity="0.95" />
-            <stop offset="1" stopColor="#e8dcc3" stopOpacity="0" />
-          </radialGradient>
-          <radialGradient id="auth-blue" cx="1" cy="1" r="0.62">
-            <stop offset="0" stopColor="#9fbcd2" stopOpacity="0.9" />
-            <stop offset="1" stopColor="#9fbcd2" stopOpacity="0" />
-          </radialGradient>
-          <radialGradient id="auth-center" cx="0.5" cy="0.5" r="0.36">
-            <stop offset="0" stopColor="#eef3f1" stopOpacity="0.55" />
-            <stop offset="1" stopColor="#eef3f1" stopOpacity="0" />
-          </radialGradient>
-        </defs>
-        <rect width="1440" height="900" fill="url(#auth-gradient)" />
-        <rect width="1440" height="900" fill="url(#auth-warm)" />
-        <rect width="1440" height="900" fill="url(#auth-blue)" />
-        <rect width="1440" height="900" fill="url(#auth-center)" />
+        <Droplet x={-58} y={-28} scale={10.5} inner />
+        <Flow
+          d="M990 620C1070 590 1150 500 1240 390C1310 305 1380 240 1460 170"
+          points={[
+            [1111.25, 535],
+            [1240, 390],
+            [1346.25, 274.38],
+          ]}
+        />
+        <Flow
+          d="M1030 750C1110 710 1190 620 1270 520C1340 435 1400 370 1470 300"
+          points={[
+            [1150, 657.5],
+            [1370, 404.38],
+          ]}
+        />
       </svg>
 
       <svg
-        className="auth-droplets"
-        viewBox="0 0 420 720"
-        preserveAspectRatio="xMinYMin meet"
+        className="auth-artwork auth-artwork-tablet"
+        viewBox="0 0 768 1024"
+        preserveAspectRatio="xMidYMin slice"
         focusable="false"
       >
-        <g fill="none" stroke="#5e8e85" strokeWidth="2" opacity="0.5">
-          <path d="M190 -150C190 -150 18 58 18 190A172 172 0 0 0 362 190C362 58 190 -150 190 -150z" />
-          <path d="M190 -45C190 -45 78 90 78 178A112 112 0 0 0 302 178C302 90 190 -45 190 -45z" />
-          <path
-            className="auth-droplet-small"
-            d="M112 342C112 342 24 448 24 518A88 88 0 0 0 200 518C200 448 112 342 112 342z"
-          />
-          <path
-            className="auth-curve-upper"
-            d="M205 -20C232 120 190 300 92 410C50 458 8 486 -30 500"
-            stroke="#668f9d"
-            strokeLinecap="round"
-            opacity="0.84"
-          />
-        </g>
+        <Droplet x={-22} y={-12} scale={5.2} />
+        <Flow
+          d="M330 950C470 920 570 860 650 780C710 720 750 660 790 600"
+          points={[
+            [512.5, 883.8],
+            [727.5, 690],
+          ]}
+        />
       </svg>
 
       <svg
-        className="auth-curves"
-        viewBox="0 0 1440 900"
-        preserveAspectRatio="xMidYMid slice"
+        className="auth-artwork auth-artwork-mobile"
+        viewBox="0 0 390 844"
+        preserveAspectRatio="xMinYMin slice"
         focusable="false"
       >
-        <g fill="none" stroke="#668f9d" strokeLinecap="round">
-          <path
-            d="M-30 760C150 720 300 650 470 650C650 650 760 560 930 520C1110 478 1250 360 1470 120"
-            strokeWidth="2"
-            opacity="0.42"
-          />
-          <path
-            d="M-30 820C170 780 320 710 500 710C690 710 800 620 970 580C1150 538 1280 430 1470 205"
-            strokeWidth="1.6"
-            opacity="0.3"
-          />
-        </g>
-        <g fill="#5c8794">
-          <circle cx="330" cy="638" r="7" opacity="0.55" />
-          <circle cx="1205" cy="355" r="6" opacity="0.5" />
-          <circle cx="1342" cy="650" r="5" opacity="0.5" />
-          <circle
-            cx="1342"
-            cy="650"
-            r="14"
-            fill="none"
-            stroke="#5c8794"
-            strokeWidth="1.6"
-            opacity="0.42"
-          />
-          <circle className="auth-point-extra" cx="1280" cy="68" r="5" opacity="0.45" />
-        </g>
+        <Droplet x={-12} y={4} scale={2.8} />
+        <Flow
+          d="M150 850C230 835 290 805 340 765C370 740 390 715 410 690"
+          points={[[308.7, 787.8]]}
+        />
       </svg>
     </div>
   );

@@ -88,6 +88,12 @@ html {
   scrollbar-gutter: stable;
 }
 
+/* Authentication pages reserve scrollbar space only when their content scrolls. */
+html:has(.auth-page),
+html:has(.initialization) {
+  scrollbar-gutter: auto;
+}
+
 html,
 body,
 dialog,
@@ -505,8 +511,8 @@ input:disabled {
   padding: max(var(--space-6), env(safe-area-inset-top)) var(--space-4)
     max(var(--space-6), env(safe-area-inset-bottom));
   overflow-x: clip;
-  background-color: #c9ded6;
-  background-image: linear-gradient(135deg, #9fc9bb 0%, #c9ded6 38%, #e4dfcf 62%, #a9c2d6 100%);
+  background-color: #bfd9d1;
+  background-image: linear-gradient(135deg, #98c3b6 0%, #b9d5cc 38%, #c3d4da 68%, #9fbcd2 100%);
 }
 
 .auth-background {
@@ -518,20 +524,45 @@ input:disabled {
 }
 
 .auth-background-gradients,
-.auth-curves {
+.auth-artwork {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
 }
 
-.auth-droplets {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: min(29.2vw, 420px);
-  height: auto;
-  overflow: visible;
+.auth-art-line {
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.auth-artwork-mobile .auth-art-marker {
+  r: 3.5;
+}
+
+.auth-artwork-tablet,
+.auth-artwork-mobile {
+  display: none;
+}
+
+@media (max-width: 63.99rem) {
+  .auth-artwork-desktop {
+    display: none;
+  }
+
+  .auth-artwork-tablet {
+    display: block;
+  }
+}
+
+@media (max-width: 40rem) {
+  .auth-artwork-tablet {
+    display: none;
+  }
+
+  .auth-artwork-mobile {
+    display: block;
+  }
 }
 
 .auth-panel {
@@ -3258,7 +3289,9 @@ dialog {
 }
 
 .auth-panel {
-  box-shadow: 0 12px 32px rgb(32 44 50 / 8%);
+  box-shadow:
+    0 1px 2px rgb(40 50 54 / 4%),
+    0 8px 22px rgb(40 50 54 / 7%);
 }
 
 /* Final mobile composition: anchored popovers, reading actions, and filters */
@@ -3617,21 +3650,6 @@ dialog {
   .auth-page,
   .initialization {
     padding-inline: var(--space-3);
-  }
-
-  .auth-background .auth-droplet-small,
-  .auth-background .auth-curve-upper,
-  .auth-background .auth-point-extra {
-    display: none;
-  }
-
-  .auth-droplets {
-    width: min(58vw, 250px);
-    opacity: 0.72;
-  }
-
-  .auth-curves {
-    opacity: 0.8;
   }
 }
 
